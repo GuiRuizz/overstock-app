@@ -14,11 +14,13 @@ class OrderStatusBadges extends StatelessWidget {
     runSpacing: 6,
     children: [
       switch (order.status) {
-        api.OrderStatus.picking => const StatusBadge.info(
+        api.OrderStatus.picking => const StatusBadge(
+          tone: Tone.info,
           icon: Icons.shopping_basket_outlined,
           label: 'Em separação',
         ),
-        api.OrderStatus.picked => const StatusBadge.success(
+        api.OrderStatus.picked => const StatusBadge(
+          tone: Tone.success,
           icon: Icons.check_circle_outline,
           label: 'Separado',
         ),
@@ -31,7 +33,7 @@ class OrderStatusBadges extends StatelessWidget {
         _ => const StatusBadge(icon: Icons.help_outline, label: 'Outra situação'),
       },
       if (order.returnsPending)
-        const StatusBadge.notice(icon: Icons.undo, label: 'Unidades a devolver'),
+        const StatusBadge(tone: Tone.notice, icon: Icons.undo, label: 'Unidades a devolver'),
     ],
   );
 }

@@ -141,9 +141,9 @@ class _OrderPageState extends ConsumerState<OrderPage> {
     final all = lines.every((line) => line.pickedUnits >= line.orderedUnits);
     const complete = Text('Concluir separação');
     return DecoratedBox(
-      decoration: const BoxDecoration(
-        color: AppColors.background,
-        border: Border(top: BorderSide(color: AppColors.border)),
+      decoration: BoxDecoration(
+        color: context.colors.background,
+        border: Border(top: BorderSide(color: context.colors.border)),
       ),
       child: SafeArea(
         top: false,
@@ -197,7 +197,7 @@ class _OrderPageState extends ConsumerState<OrderPage> {
                   Text(
                     '${mine ? 'Você está separando este pedido' : '${session.pickerName} está separando este pedido'}. '
                     'Sem nenhuma ação, ele é liberado em ${formatDateTime(session.expiresAt)}.',
-                    style: const TextStyle(color: AppColors.mutedForeground),
+                    style: TextStyle(color: context.colors.mutedForeground),
                   ),
                 ],
                 if (order.status == api.OrderStatus.cancelled) ...[

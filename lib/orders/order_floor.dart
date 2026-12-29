@@ -27,9 +27,9 @@ class _OrderFloorState extends ConsumerState<OrderFloor> {
   String? _chosen;
   String? _shownRoom;
 
-  void _draw(api.Layout layout, api.Room room) {
+  void _draw(api.Layout layout, api.Room room, {required bool dark}) {
     final viewer = ref.read(floorViewerProvider.notifier);
-    unawaited(viewer.show(sceneOf(room, layout.columns, widget.lines)));
+    unawaited(viewer.show({...sceneOf(room, layout.columns, widget.lines), 'dark': dark}));
     // Each room starts with the whole floor in sight.
     if (_shownRoom != room.id) unawaited(viewer.look(fromAbove: false));
     _shownRoom = room.id;
@@ -47,8 +47,9 @@ class _OrderFloorState extends ConsumerState<OrderFloor> {
     final id = keep && _chosen != null ? _chosen : first;
     final room = rooms.firstWhere((room) => room.id == id, orElse: () => rooms.first);
     if (viewer == ViewerState.ready && room.floor != null) {
+      final dark = context.isDark;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _draw(layout, room);
+        if (mounted) _draw(layout, room, dark: dark);
       });
     }
     return Column(
@@ -99,7 +100,7 @@ class _OrderFloorState extends ConsumerState<OrderFloor> {
     final viewer = ref.read(floorViewerProvider.notifier);
     final controller = viewer.controller;
     return ColoredBox(
-      color: AppColors.primarySoft,
+      color: context.colors.primarySoft,
       child: state != ViewerState.ready || controller == null
           ? const Center(child: Text('Abrindo o desenho em 3D…'))
           : Stack(

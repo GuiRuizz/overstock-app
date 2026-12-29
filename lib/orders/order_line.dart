@@ -179,7 +179,7 @@ class _OrderLineCardState extends ConsumerState<OrderLineCard> {
                     Text(line.name ?? line.skuCode, style: text.titleMedium),
                     Text(
                       '${line.skuCode}${barcode == null ? '' : ', código de barras $barcode'}',
-                      style: text.bodySmall?.copyWith(color: AppColors.mutedForeground),
+                      style: text.bodySmall?.copyWith(color: context.colors.mutedForeground),
                     ),
                   ],
                 ),
@@ -196,7 +196,11 @@ class _OrderLineCardState extends ConsumerState<OrderLineCard> {
                   '${formatNumber(line.pickedUnits)} de ${formatUnits(line.orderedUnits)} no pedido',
                 ),
                 if (_left <= 0)
-                  const StatusBadge.success(icon: Icons.check_circle_outline, label: 'Separado'),
+                  const StatusBadge(
+                    tone: Tone.success,
+                    icon: Icons.check_circle_outline,
+                    label: 'Separado',
+                  ),
               ],
             ),
           if (widget.active && task != null) _taskBox(task),
@@ -312,7 +316,7 @@ class _OrderLineCardState extends ConsumerState<OrderLineCard> {
   Widget _taskBox(api.PickTask task) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
     decoration: BoxDecoration(
-      color: AppColors.primarySoft,
+      color: context.colors.primarySoft,
       borderRadius: BorderRadius.circular(10),
     ),
     child: Column(
@@ -323,7 +327,7 @@ class _OrderLineCardState extends ConsumerState<OrderLineCard> {
           crossAxisAlignment: CrossAxisAlignment.start,
           spacing: 6,
           children: [
-            const Icon(Icons.location_on, color: AppColors.primary),
+            Icon(Icons.location_on, color: context.colors.primary),
             Expanded(
               child: Text(
                 'Pegar ${formatUnits(task.units)} em ${task.location.code}',
@@ -337,7 +341,11 @@ class _OrderLineCardState extends ConsumerState<OrderLineCard> {
           style: Theme.of(context).textTheme.bodySmall,
         ),
         if (task.possiblyOutdated)
-          const StatusBadge.notice(icon: Icons.history, label: 'Pode ter mudado de lugar'),
+          const StatusBadge(
+            tone: Tone.notice,
+            icon: Icons.history,
+            label: 'Pode ter mudado de lugar',
+          ),
       ],
     ),
   );

@@ -52,7 +52,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: context.colors.background,
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
@@ -65,20 +65,13 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: Image.asset(
-                          'assets/images/logo.png',
-                          height: 48,
-                          excludeFromSemantics: true,
-                        ),
-                      ),
+                      Align(alignment: Alignment.centerLeft, child: const Logo(height: 48)),
                       const SizedBox(height: 40),
                       Text('Entrar no Overstock', style: text.headlineMedium),
                       const SizedBox(height: 4),
                       Text(
                         'Separação de pedidos do armazém',
-                        style: text.bodyMedium?.copyWith(color: AppColors.mutedForeground),
+                        style: text.bodyMedium?.copyWith(color: context.colors.mutedForeground),
                       ),
                       const SizedBox(height: 24),
                       if (_error != null) ...[

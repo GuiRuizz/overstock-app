@@ -188,4 +188,38 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.getRect(find.byType(ListView)).bottom, 500 - 52);
   });
+
+  testWidgets('changes the appearance, keeps it, and signs out from the menu', (tester) async {
+    Brightness shown() => Theme.of(tester.element(find.text('Pedidos'))).brightness;
+
+    await open(tester);
+    expect(shown(), Brightness.light);
+    await tester.tap(find.byTooltip('Sua conta'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Escuro'));
+    await tester.pumpAndSettle();
+    expect(shown(), Brightness.dark);
+    expect(await const FlutterSecureStorage().read(key: 'theme'), 'dark');
+
+    // The back button closes the menu and stays in the app.
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Sair'), findsNothing);
+    expect(find.text('Pedidos'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Sua conta'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sair'));
+    await tester.pumpAndSettle();
+    expect(find.text('Entrar no Overstock'), findsOneWidget);
+    expect(await const FlutterSecureStorage().read(key: 'token'), isNull);
+    expect(await const FlutterSecureStorage().read(key: 'theme'), 'dark');
+  });
+
+  testWidgets('follows the phone in dark mode', (tester) async {
+    tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+    addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+    await open(tester);
+    expect(Theme.of(tester.element(find.text('Pedidos'))).brightness, Brightness.dark);
+  });
 }

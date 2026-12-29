@@ -1,12 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:webview_flutter/webview_flutter.dart';
-
-import '../theme.dart';
 
 enum ViewerState { loading, ready, failed }
 
@@ -30,7 +27,8 @@ class FloorViewer extends Notifier<ViewerState> {
     try {
       final view = controller = WebViewController();
       await view.setJavaScriptMode(JavaScriptMode.unrestricted);
-      await view.setBackgroundColor(AppColors.primarySoft);
+      // The drawing covers all of it, in the colors of the theme.
+      await view.setBackgroundColor(Colors.transparent);
       await view.addJavaScriptChannel(
         'Overstock',
         onMessageReceived: (message) {

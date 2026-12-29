@@ -1,45 +1,110 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// The same colors as the web, from the logo. Amber is only for highlights and notices.
-abstract final class AppColors {
-  static const background = Color(0xFFFFFFFF);
-  static const foreground = Color(0xFF112035);
-  static const muted = Color(0xFFF2F6FD);
-  static const mutedForeground = Color(0xFF4F5F78);
-  static const primary = Color(0xFF005BFC);
-  static const primarySoft = Color(0xFFE3EDFF);
-  static const cobalt = Color(0xFF0039AB);
-  static const destructive = Color(0xFFC0261C);
-  static const border = Color(0xFFD9E2F0);
-  static const input = Color(0xFF75859E);
-  static const notice = Color(0xFFFFF1D3);
-  static const success = Color(0xFF0F6B41);
-  static const successSoft = Color(0xFFDCF5E8);
+/// The colors of the web, from the logo, and the same ones for the dark mode. Amber is only for
+/// highlights and notices.
+class AppColors {
+  const AppColors._({
+    required this.background,
+    required this.foreground,
+    required this.muted,
+    required this.mutedForeground,
+    required this.primary,
+    required this.button,
+    required this.primarySoft,
+    required this.cobalt,
+    required this.destructive,
+    required this.border,
+    required this.input,
+    required this.notice,
+    required this.success,
+    required this.successSoft,
+  });
+
+  static const light = AppColors._(
+    background: Color(0xFFFFFFFF),
+    foreground: Color(0xFF112035),
+    muted: Color(0xFFF2F6FD),
+    mutedForeground: Color(0xFF4F5F78),
+    primary: Color(0xFF005BFC),
+    button: Color(0xFF005BFC),
+    primarySoft: Color(0xFFE3EDFF),
+    cobalt: Color(0xFF0039AB),
+    destructive: Color(0xFFC0261C),
+    border: Color(0xFFD9E2F0),
+    input: Color(0xFF75859E),
+    notice: Color(0xFFFFF1D3),
+    success: Color(0xFF0F6B41),
+    successSoft: Color(0xFFDCF5E8),
+  );
+
+  static const dark = AppColors._(
+    background: Color(0xFF131F35),
+    foreground: Color(0xFFE8EEF9),
+    muted: Color(0xFF0B1424),
+    mutedForeground: Color(0xFFA3B1C9),
+    primary: Color(0xFF7AADFF),
+    button: Color(0xFF1A66FF),
+    primarySoft: Color(0xFF1B3156),
+    cobalt: Color(0xFFB5D0FF),
+    destructive: Color(0xFFFF8F85),
+    border: Color(0xFF263550),
+    input: Color(0xFF6F81A0),
+    notice: Color(0xFF43330F),
+    success: Color(0xFF7FDDB0),
+    successSoft: Color(0xFF123A2B),
+  );
+
+  final Color background;
+  final Color foreground;
+  final Color muted;
+  final Color mutedForeground;
+
+  /// For text and icons. A button with white text uses [button].
+  final Color primary;
+  final Color button;
+  final Color primarySoft;
+  final Color cobalt;
+  final Color destructive;
+  final Color border;
+  final Color input;
+  final Color notice;
+  final Color success;
+  final Color successSoft;
 }
 
-final ThemeData appTheme = _theme();
+extension ThemeColors on BuildContext {
+  bool get isDark => Theme.of(this).brightness == Brightness.dark;
+  AppColors get colors => isDark ? AppColors.dark : AppColors.light;
+}
 
-/// The app is always light, also on a phone in dark mode.
-const systemBars = SystemUiOverlayStyle(
-  statusBarColor: Colors.transparent,
-  statusBarIconBrightness: Brightness.dark,
-  statusBarBrightness: Brightness.light,
-  systemNavigationBarColor: Colors.transparent,
-  systemNavigationBarIconBrightness: Brightness.dark,
-  systemNavigationBarContrastEnforced: false,
-);
+final ThemeData lightTheme = _theme(Brightness.light);
+final ThemeData darkTheme = _theme(Brightness.dark);
 
-ThemeData _theme() {
-  final colors = ColorScheme.fromSeed(seedColor: AppColors.primary).copyWith(
-    primary: AppColors.primary,
-    onPrimary: Colors.white,
-    surface: AppColors.background,
-    onSurface: AppColors.foreground,
-    onSurfaceVariant: AppColors.mutedForeground,
-    outline: AppColors.input,
-    outlineVariant: AppColors.border,
-    error: AppColors.destructive,
+/// The bars of the system, transparent, with icons that can be seen over the app.
+SystemUiOverlayStyle systemBars(Brightness app) {
+  final icons = app == Brightness.dark ? Brightness.light : Brightness.dark;
+  return SystemUiOverlayStyle(
+    statusBarColor: Colors.transparent,
+    statusBarIconBrightness: icons,
+    statusBarBrightness: app,
+    systemNavigationBarColor: Colors.transparent,
+    systemNavigationBarIconBrightness: icons,
+    systemNavigationBarContrastEnforced: false,
+  );
+}
+
+ThemeData _theme(Brightness brightness) {
+  final c = brightness == Brightness.dark ? AppColors.dark : AppColors.light;
+  final colors = ColorScheme.fromSeed(seedColor: c.button, brightness: brightness).copyWith(
+    primary: c.primary,
+    onPrimary: c.background,
+    surface: c.background,
+    onSurface: c.foreground,
+    onSurfaceVariant: c.mutedForeground,
+    outline: c.input,
+    outlineVariant: c.border,
+    error: c.destructive,
   );
   final base = ThemeData(colorScheme: colors, fontFamily: 'Figtree');
   final text = base.textTheme;
@@ -48,7 +113,7 @@ ThemeData _theme() {
   const size = Size(64, 52);
   const buttonText = TextStyle(fontFamily: 'Figtree', fontSize: 16, fontWeight: FontWeight.w600);
   return base.copyWith(
-    scaffoldBackgroundColor: AppColors.muted,
+    scaffoldBackgroundColor: c.muted,
     textTheme: text.copyWith(
       headlineMedium: text.headlineMedium?.copyWith(
         fontWeight: FontWeight.w800,
@@ -59,48 +124,54 @@ ThemeData _theme() {
       bodyMedium: text.bodyMedium?.copyWith(fontSize: 16, letterSpacing: 0),
       bodySmall: text.bodySmall?.copyWith(fontSize: 14, letterSpacing: 0),
     ),
-    appBarTheme: const AppBarTheme(
-      backgroundColor: AppColors.background,
+    appBarTheme: AppBarTheme(
+      backgroundColor: c.background,
       surfaceTintColor: Colors.transparent,
-      systemOverlayStyle: systemBars,
-      shape: Border(bottom: BorderSide(color: AppColors.border)),
+      systemOverlayStyle: systemBars(brightness),
+      shape: Border(bottom: BorderSide(color: c.border)),
     ),
     filledButtonTheme: FilledButtonThemeData(
-      style: FilledButton.styleFrom(minimumSize: size, shape: shape, textStyle: buttonText),
+      style: FilledButton.styleFrom(
+        minimumSize: size,
+        shape: shape,
+        textStyle: buttonText,
+        backgroundColor: c.button,
+        foregroundColor: Colors.white,
+      ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
         minimumSize: size,
         shape: shape,
         textStyle: buttonText,
-        foregroundColor: AppColors.foreground,
-        backgroundColor: AppColors.background,
-        side: const BorderSide(color: AppColors.input),
+        foregroundColor: c.foreground,
+        backgroundColor: c.background,
+        side: BorderSide(color: c.input),
       ),
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
-      fillColor: AppColors.background,
+      fillColor: c.background,
       border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
       helperMaxLines: 3,
       errorMaxLines: 3,
     ),
-    chipTheme: const ChipThemeData(
+    chipTheme: ChipThemeData(
       showCheckmark: false,
-      backgroundColor: AppColors.background,
-      selectedColor: AppColors.primarySoft,
-      side: BorderSide(color: AppColors.input),
-      shape: StadiumBorder(),
-      padding: EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+      backgroundColor: c.background,
+      selectedColor: c.primarySoft,
+      side: BorderSide(color: c.input),
+      shape: const StadiumBorder(),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
       labelStyle: TextStyle(
         fontFamily: 'Figtree',
         fontSize: 15,
         fontWeight: FontWeight.w600,
-        color: AppColors.foreground,
+        color: c.foreground,
       ),
     ),
-    bottomSheetTheme: const BottomSheetThemeData(
-      backgroundColor: AppColors.background,
+    bottomSheetTheme: BottomSheetThemeData(
+      backgroundColor: c.background,
       surfaceTintColor: Colors.transparent,
     ),
   );

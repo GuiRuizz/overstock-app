@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'api/problem.dart';
 import 'orders/order_page.dart';
 import 'orders/orders_page.dart';
+import 'session/account_menu.dart';
 import 'session/login_page.dart';
 import 'session/session.dart';
 import 'theme.dart';
@@ -76,12 +77,17 @@ class _AppState extends ConsumerState<_App> {
     return MaterialApp.router(
       title: 'Overstock',
       debugShowCheckedModeBanner: false,
-      theme: appTheme,
+      theme: lightTheme,
+      darkTheme: darkTheme,
+      themeMode: ref.watch(themeModeProvider),
+      // The colors of the app change at once, so the ones of Material do too.
+      themeAnimationStyle: AnimationStyle.noAnimation,
       locale: const Locale('pt', 'BR'),
       supportedLocales: const [Locale('pt', 'BR')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
       routerConfig: _router,
-      builder: (_, child) => AnnotatedRegion(value: systemBars, child: child!),
+      builder: (context, child) =>
+          AnnotatedRegion(value: systemBars(Theme.of(context).brightness), child: child!),
     );
   }
 }

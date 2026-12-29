@@ -5,7 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../api/generated/overstock_api.dart' as api;
 import '../api/problem.dart';
 import '../format.dart';
-import '../session/session.dart';
+import '../session/account_menu.dart';
 import '../theme.dart';
 import '../viewer/floor_viewer.dart';
 import '../widgets.dart';
@@ -73,27 +73,11 @@ class _OrdersPageState extends ConsumerState<OrdersPage> {
     ref.watch(floorViewerProvider);
     ref.watch(layoutProvider);
     final orders = ref.watch(ordersProvider(_search));
-    final user = ref.watch(userProvider);
     final page = orders.value;
     return Scaffold(
       appBar: AppBar(
-        title: Image.asset('assets/images/logo.png', height: 30, semanticLabel: 'Overstock'),
-        actions: [
-          PopupMenuButton<void>(
-            tooltip: 'Sua conta',
-            icon: const Icon(Icons.account_circle_outlined, size: 28),
-            itemBuilder: (_) => [
-              PopupMenuItem(
-                enabled: false,
-                child: Text('${user.displayName}\n${user.warehouse.name}'),
-              ),
-              PopupMenuItem(
-                onTap: () => ref.read(sessionProvider.notifier).signOut(),
-                child: const Text('Sair'),
-              ),
-            ],
-          ),
-        ],
+        title: const Logo(height: 30, semanticLabel: 'Overstock'),
+        actions: const [AccountMenu(), SizedBox(width: 8)],
       ),
       body: SafeArea(
         child: RefreshIndicator(
@@ -192,12 +176,12 @@ class _OrderCard extends StatelessWidget {
     final text = Theme.of(context).textTheme;
     final shape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(12),
-      side: const BorderSide(color: AppColors.border),
+      side: BorderSide(color: context.colors.border),
     );
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
       child: Material(
-        color: AppColors.background,
+        color: context.colors.background,
         shape: shape,
         child: InkWell(
           customBorder: shape,
@@ -215,14 +199,14 @@ class _OrderCard extends StatelessWidget {
                       Text(
                         '${order.lineCount == 1 ? '1 item' : '${formatNumber(order.lineCount)} itens'}, '
                         'recebido em ${formatDateTime(order.importedAt)}',
-                        style: text.bodySmall?.copyWith(color: AppColors.mutedForeground),
+                        style: text.bodySmall?.copyWith(color: context.colors.mutedForeground),
                       ),
                       const SizedBox(height: 10),
                       OrderStatusBadges(order),
                     ],
                   ),
                 ),
-                const Icon(Icons.chevron_right, color: AppColors.mutedForeground),
+                Icon(Icons.chevron_right, color: context.colors.mutedForeground),
               ],
             ),
           ),
