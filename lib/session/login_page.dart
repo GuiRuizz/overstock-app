@@ -5,7 +5,6 @@ import 'package:material_ui/material_ui.dart';
 import '../api/problem.dart';
 import '../theme.dart';
 import '../widgets.dart';
-import 'server_address.dart';
 import 'session.dart';
 
 class LoginPage extends ConsumerStatefulWidget {
@@ -19,7 +18,6 @@ class LoginPage extends ConsumerStatefulWidget {
 
 class _LoginPageState extends ConsumerState<LoginPage> {
   final _form = GlobalKey<FormState>();
-  late final _server = TextEditingController(text: widget.session.server);
   final _username = TextEditingController();
   final _password = TextEditingController();
   bool _hidden = true;
@@ -28,7 +26,6 @@ class _LoginPageState extends ConsumerState<LoginPage> {
 
   @override
   void dispose() {
-    _server.dispose();
     _username.dispose();
     _password.dispose();
     super.dispose();
@@ -41,9 +38,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
       _error = null;
     });
     try {
-      await ref
-          .read(sessionProvider.notifier)
-          .signIn(readServerAddress(_server.text)!, _username.text.trim(), _password.text);
+      await ref.read(sessionProvider.notifier).signIn(_username.text.trim(), _password.text);
     } catch (error) {
       if (!mounted) return;
       final refused = error is DioException && error.response?.statusCode == 401;
@@ -116,22 +111,8 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                         ),
                         obscureText: _hidden,
                         autofillHints: const [AutofillHints.password],
-                        textInputAction: TextInputAction.next,
-                        validator: (value) => value!.isEmpty ? 'Informe a senha.' : null,
-                      ),
-                      const SizedBox(height: 16),
-                      TextFormField(
-                        controller: _server,
-                        decoration: const InputDecoration(
-                          labelText: 'Endereço do servidor',
-                          helperText: 'Peça ao administrador. Fica salvo neste celular.',
-                        ),
-                        keyboardType: TextInputType.url,
-                        autocorrect: false,
                         onFieldSubmitted: (_) => _submit(),
-                        validator: (value) => readServerAddress(value!) == null
-                            ? 'Confira o endereço. Fora da rede local, ele precisa começar com https://.'
-                            : null,
+                        validator: (value) => value!.isEmpty ? 'Informe a senha.' : null,
                       ),
                       const SizedBox(height: 24),
                       FilledButton(

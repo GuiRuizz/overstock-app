@@ -9,15 +9,17 @@ import '../api/generated/overstock_api.dart';
 /// The version of this app. A test keeps it equal to the one in pubspec.yaml.
 const appVersion = '1.0.0';
 
+/// The server, chosen when the app is built, so nobody has to type it. The default is for a phone
+/// linked to the computer of a developer with `adb reverse tcp:8190 tcp:8190`.
+const apiUrl = String.fromEnvironment('API_URL', defaultValue: 'http://localhost:8190');
+
 sealed class Session {
   const Session();
 }
 
 class SignedOut extends Session {
-  const SignedOut({this.server, this.expired = false});
+  const SignedOut({this.expired = false});
 
-  /// The last one used, so it is typed only once.
-  final String? server;
   final bool expired;
 }
 
@@ -60,29 +62,27 @@ class _LastSignedIn extends Notifier<SignedIn> {
 
 class SessionController extends AsyncNotifier<Session> {
   static const _tokenKey = 'token';
-  static const _serverKey = 'server';
 
   FlutterSecureStorage get _storage => ref.read(storageProvider);
 
   @override
   Future<Session> build() async {
-    final server = await _storage.read(key: _serverKey);
     final token = await _storage.read(key: _tokenKey);
-    if (server == null || token == null) return SignedOut(server: server);
-    final api = _connect(server, token);
+    if (token == null) return const SignedOut();
+    final api = _connect(token);
     if (await _isTooOld(api)) return const UpdateRequired();
     try {
       return SignedIn(api: api, user: await api.auth.getCurrentUser());
     } on DioException catch (error) {
       if (error.response?.statusCode != 401) rethrow;
       await _storage.delete(key: _tokenKey);
-      return SignedOut(server: server, expired: true);
+      return const SignedOut(expired: true);
     }
   }
 
   /// Throws what the server answered, so the form can explain it.
-  Future<void> signIn(Uri server, String username, String password) async {
-    final open = _connect('$server', null);
+  Future<void> signIn(String username, String password) async {
+    final open = _connect(null);
     if (await _isTooOld(open)) {
       state = const AsyncData(UpdateRequired());
       return;
@@ -95,9 +95,8 @@ class SessionController extends AsyncNotifier<Session> {
       ),
     );
     final token = answer.token!;
-    await _storage.write(key: _serverKey, value: '$server');
     await _storage.write(key: _tokenKey, value: token);
-    state = AsyncData(SignedIn(api: _connect('$server', token), user: answer.user));
+    state = AsyncData(SignedIn(api: _connect(token), user: answer.user));
   }
 
   Future<void> signOut() async {
@@ -109,21 +108,16 @@ class SessionController extends AsyncNotifier<Session> {
 
   Future<void> _leave({required bool expired}) async {
     await _storage.delete(key: _tokenKey);
-    state = AsyncData(
-      SignedOut(
-        server: await _storage.read(key: _serverKey),
-        expired: expired,
-      ),
-    );
+    state = AsyncData(SignedOut(expired: expired));
   }
 
   Future<bool> _isTooOld(OverstockApi api) async =>
       isOlder(appVersion, (await api.meta.getMeta()).minimumAppVersion);
 
-  OverstockApi _connect(String server, String? token) {
+  OverstockApi _connect(String? token) {
     final dio = Dio(
       BaseOptions(
-        baseUrl: '$server/api/v1',
+        baseUrl: '$apiUrl/api/v1',
         headers: {if (token != null) 'Authorization': 'Bearer $token'},
         connectTimeout: const Duration(seconds: 10),
         sendTimeout: const Duration(seconds: 20),

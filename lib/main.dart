@@ -81,6 +81,7 @@ class _AppState extends ConsumerState<_App> {
       supportedLocales: const [Locale('pt', 'BR')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
       routerConfig: _router,
+      builder: (_, child) => AnnotatedRegion(value: systemBars, child: child!),
     );
   }
 }

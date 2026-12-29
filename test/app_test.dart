@@ -16,10 +16,10 @@ void main() {
     // The width of a common phone, and tall, because a list only builds what is in sight.
     tester.view.physicalSize = const Size(412, 2400);
     tester.view.devicePixelRatio = 1;
+    // The bars of the system, as on a phone with three buttons.
+    tester.view.padding = tester.view.viewPadding = const FakeViewPadding(top: 40, bottom: 52);
     addTearDown(tester.view.reset);
-    FlutterSecureStorage.setMockInitialValues(
-      signedIn ? {'server': 'https://estoque.test', 'token': 'secret'} : {},
-    );
+    FlutterSecureStorage.setMockInitialValues(signedIn ? {'token': 'secret'} : {});
     await tester.pumpWidget(
       OverstockRoot(overrides: [httpAdapterProvider.overrideWithValue(server)]),
     );
@@ -46,10 +46,6 @@ void main() {
 
     await tester.enterText(find.widgetWithText(TextFormField, 'Usuário'), 'teste');
     await tester.enterText(find.widgetWithText(TextFormField, 'Senha'), 'senha-de-teste');
-    await tester.enterText(
-      find.widgetWithText(TextFormField, 'Endereço do servidor'),
-      'estoque.test',
-    );
     server.next['/auth/login'] = [(401, FakeServer.refusal(401, 'unauthenticated'))];
     await tap(tester, 'Entrar');
     expect(find.text('Usuário ou senha incorretos.'), findsOneWidget);
@@ -146,7 +142,6 @@ void main() {
     server.next['/orders/o1'] = [(401, FakeServer.refusal(401, 'unauthenticated'))];
     await tap(tester, 'Pedido 1001');
     expect(find.text('Sua sessão terminou. Entre novamente para continuar.'), findsOneWidget);
-    expect(find.text('https://estoque.test'), findsOneWidget);
     expect(await const FlutterSecureStorage().read(key: 'token'), isNull);
   });
 
@@ -163,5 +158,34 @@ void main() {
     await open(tester);
     expect(find.textContaining('Peça a versão nova'), findsOneWidget);
     expect(server.to('/me'), isEmpty);
+  });
+
+  testWidgets('keeps every button clear of the bars of the system', (tester) async {
+    void clear(String text) {
+      final box = tester.getRect(find.text(text).last);
+      expect(
+        box.bottom,
+        lessThanOrEqualTo(tester.view.physicalSize.height - 52 - 12),
+        reason: text,
+      );
+      expect(box.top, greaterThanOrEqualTo(40), reason: text);
+    }
+
+    await openOrder(tester);
+    clear('Pedido 1001');
+    clear('Concluir separação');
+    await tester.tap(find.text('Outra quantidade ou lugar').first);
+    await tester.pumpAndSettle();
+    clear('Voltar');
+    await tap(tester, 'Voltar');
+
+    // Once it is complete, no button is left at the bottom, and the list goes to the end.
+    await tap(tester, 'Concluir separação');
+    await tap(tester, 'Concluir mesmo assim');
+    tester.view.physicalSize = const Size(412, 500);
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(ListView), const Offset(0, -3000));
+    await tester.pumpAndSettle();
+    expect(tester.getRect(find.byType(ListView)).bottom, 500 - 52);
   });
 }

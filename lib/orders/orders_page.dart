@@ -95,81 +95,84 @@ class _OrdersPageState extends ConsumerState<OrdersPage> {
           ),
         ],
       ),
-      body: RefreshIndicator(
-        onRefresh: _refresh,
-        child: ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.symmetric(vertical: 20),
-          children: [
-            _padded(
-              Semantics(
-                header: true,
-                child: Text('Pedidos', style: Theme.of(context).textTheme.headlineMedium),
-              ),
-            ),
-            const SizedBox(height: 16),
-            _padded(
-              TextField(
-                decoration: const InputDecoration(
-                  labelText: 'Buscar pelo número do pedido',
-                  prefixIcon: Icon(Icons.search),
+      body: SafeArea(
+        child: RefreshIndicator(
+          onRefresh: _refresh,
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.symmetric(vertical: 20),
+            children: [
+              _padded(
+                Semantics(
+                  header: true,
+                  child: Text('Pedidos', style: Theme.of(context).textTheme.headlineMedium),
                 ),
-                textInputAction: TextInputAction.search,
-                autocorrect: false,
-                maxLength: 60,
-                buildCounter: (_, {required currentLength, required isFocused, maxLength}) => null,
-                onSubmitted: (text) => _show((list: _search.list, number: text.trim())),
-                onChanged: (text) {
-                  if (text.isEmpty) _show((list: _search.list, number: ''));
-                },
               ),
-            ),
-            const SizedBox(height: 12),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Row(
-                spacing: 8,
-                children: [
-                  for (final list in OrderList.values)
-                    ChoiceChip(
-                      label: Text(list.label),
-                      selected: list == _search.list,
-                      onSelected: (_) => _show((list: list, number: _search.number)),
+              const SizedBox(height: 16),
+              _padded(
+                TextField(
+                  decoration: const InputDecoration(
+                    labelText: 'Buscar pelo número do pedido',
+                    prefixIcon: Icon(Icons.search),
+                  ),
+                  textInputAction: TextInputAction.search,
+                  autocorrect: false,
+                  maxLength: 60,
+                  buildCounter: (_, {required currentLength, required isFocused, maxLength}) =>
+                      null,
+                  onSubmitted: (text) => _show((list: _search.list, number: text.trim())),
+                  onChanged: (text) {
+                    if (text.isEmpty) _show((list: _search.list, number: ''));
+                  },
+                ),
+              ),
+              const SizedBox(height: 12),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Row(
+                  spacing: 8,
+                  children: [
+                    for (final list in OrderList.values)
+                      ChoiceChip(
+                        label: Text(list.label),
+                        selected: list == _search.list,
+                        onSelected: (_) => _show((list: list, number: _search.number)),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 16),
+              if (orders.hasError)
+                _padded(LoadError(message: errorMessage(orders.error!), onRetry: _refresh))
+              else if (page == null)
+                const Center(
+                  child: Padding(padding: EdgeInsets.all(32), child: CircularProgressIndicator()),
+                ),
+              if (page != null) ...[
+                if (page.items.isEmpty)
+                  _padded(
+                    Text(
+                      _search.number.isEmpty
+                          ? _search.list.empty
+                          : 'Nenhum pedido com número “${_search.number}” nesta lista.',
                     ),
+                  ),
+                for (final order in page.items) _OrderCard(order),
+                if (page.nextCursor != null)
+                  _padded(
+                    OutlinedButton(
+                      onPressed: _loadMore,
+                      child: Text(_loadingMore ? 'Carregando…' : 'Carregar mais pedidos'),
+                    ),
+                  ),
+                if (_moreError != null) ...[
+                  const SizedBox(height: 12),
+                  _padded(ErrorText(_moreError!)),
                 ],
-              ),
-            ),
-            const SizedBox(height: 16),
-            if (orders.hasError)
-              _padded(LoadError(message: errorMessage(orders.error!), onRetry: _refresh))
-            else if (page == null)
-              const Center(
-                child: Padding(padding: EdgeInsets.all(32), child: CircularProgressIndicator()),
-              ),
-            if (page != null) ...[
-              if (page.items.isEmpty)
-                _padded(
-                  Text(
-                    _search.number.isEmpty
-                        ? _search.list.empty
-                        : 'Nenhum pedido com número “${_search.number}” nesta lista.',
-                  ),
-                ),
-              for (final order in page.items) _OrderCard(order),
-              if (page.nextCursor != null)
-                _padded(
-                  OutlinedButton(
-                    onPressed: _loadMore,
-                    child: Text(_loadingMore ? 'Carregando…' : 'Carregar mais pedidos'),
-                  ),
-                ),
-              if (_moreError != null) ...[
-                const SizedBox(height: 12),
-                _padded(ErrorText(_moreError!)),
               ],
             ],
-          ],
+          ),
         ),
       ),
     );

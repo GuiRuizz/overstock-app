@@ -3,37 +3,11 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:overstock_app/api/generated/overstock_api.dart';
 import 'package:overstock_app/orders/order_floor.dart';
-import 'package:overstock_app/session/server_address.dart';
 import 'package:overstock_app/session/session.dart';
 
 import 'fake_server.dart';
 
 void main() {
-  test('reads the address of the server', () {
-    const good = {
-      'estoque.exemplo.com.br': 'https://estoque.exemplo.com.br',
-      ' https://estoque.exemplo.com.br/ ': 'https://estoque.exemplo.com.br',
-      '192.168.0.10:8190': 'http://192.168.0.10:8190',
-      'http://10.0.2.2:8190': 'http://10.0.2.2:8190',
-      'localhost:8190': 'http://localhost:8190',
-    };
-    good.forEach((typed, address) => expect('${readServerAddress(typed)}', address, reason: typed));
-    // The password would travel without encryption.
-    const refused = [
-      '',
-      'http://estoque.exemplo.com.br',
-      'http://8.8.8.8',
-      'http://172.32.0.1',
-      'http://10.exemplo.com.br',
-      'ftp://10.0.0.1',
-      'https://a@b.com',
-      'a b',
-    ];
-    for (final typed in refused) {
-      expect(readServerAddress(typed), isNull, reason: typed);
-    }
-  });
-
   test('compares versions by number', () {
     expect(isOlder('1.9.0', '1.10.0'), isTrue);
     expect(isOlder('1.0.0', '1.0.0'), isFalse);

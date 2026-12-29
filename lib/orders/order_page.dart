@@ -114,16 +114,18 @@ class _OrderPageState extends ConsumerState<OrderPage> {
           style: Theme.of(context).textTheme.titleLarge,
         ),
       ),
-      body: detail == null
-          ? Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: order.hasError
-                    ? LoadError(message: errorMessage(order.error!), onRetry: _refresh)
-                    : const CircularProgressIndicator(),
-              ),
-            )
-          : _picking(detail, loadError: order.hasError ? order.error : null),
+      body: SafeArea(
+        child: detail == null
+            ? Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: order.hasError
+                      ? LoadError(message: errorMessage(order.error!), onRetry: _refresh)
+                      : const CircularProgressIndicator(),
+                ),
+              )
+            : _picking(detail, loadError: order.hasError ? order.error : null),
+      ),
       // Here, messages show above it and never cover the button.
       bottomNavigationBar: detail == null ? null : _mainAction(detail),
     );
@@ -145,15 +147,17 @@ class _OrderPageState extends ConsumerState<OrderPage> {
       ),
       child: SafeArea(
         top: false,
-        minimum: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-        child: !mine
-            ? FilledButton(
-                onPressed: () => _run(_controller.start, 'Separação iniciada.'),
-                child: Text(_sending ? 'Iniciando…' : 'Começar a separar'),
-              )
-            : all && !order.returnsPending
-            ? FilledButton(onPressed: () => _complete(lines), child: complete)
-            : OutlinedButton(onPressed: () => _complete(lines), child: complete),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+          child: !mine
+              ? FilledButton(
+                  onPressed: () => _run(_controller.start, 'Separação iniciada.'),
+                  child: Text(_sending ? 'Iniciando…' : 'Começar a separar'),
+                )
+              : all && !order.returnsPending
+              ? FilledButton(onPressed: () => _complete(lines), child: complete)
+              : OutlinedButton(onPressed: () => _complete(lines), child: complete),
+        ),
       ),
     );
   }

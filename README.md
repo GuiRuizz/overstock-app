@@ -8,7 +8,7 @@ Part of Overstock, with `overstock-api`, `overstock-web` and `overstock-app`. Ch
 
 Needs Android 8 or later, 64-bit. Every CI run keeps the installer as the artifact `overstock-apk`. Each one is signed with a temporary key, so remove the old app before you install a new one.
 
-At sign-in, the app asks for the address of the server. It accepts `http` only on the local network, such as `192.168.0.10:8090`. Any other address needs `https`.
+The address of the server is part of the app: `flutter build apk --dart-define=API_URL=https://...`. Without it, the app uses `http://localhost:8190`, for a phone linked to a computer with `adb reverse tcp:8190 tcp:8190`. There is no public server yet, so CI builds that one. Always use `https` for a real server.
 
 ## Develop
 

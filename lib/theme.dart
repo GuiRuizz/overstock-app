@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// The same colors as the web, from the logo. Amber is only for highlights and notices.
@@ -18,6 +19,16 @@ abstract final class AppColors {
 }
 
 final ThemeData appTheme = _theme();
+
+/// The app is always light, also on a phone in dark mode.
+const systemBars = SystemUiOverlayStyle(
+  statusBarColor: Colors.transparent,
+  statusBarIconBrightness: Brightness.dark,
+  statusBarBrightness: Brightness.light,
+  systemNavigationBarColor: Colors.transparent,
+  systemNavigationBarIconBrightness: Brightness.dark,
+  systemNavigationBarContrastEnforced: false,
+);
 
 ThemeData _theme() {
   final colors = ColorScheme.fromSeed(seedColor: AppColors.primary).copyWith(
@@ -51,6 +62,7 @@ ThemeData _theme() {
     appBarTheme: const AppBarTheme(
       backgroundColor: AppColors.background,
       surfaceTintColor: Colors.transparent,
+      systemOverlayStyle: systemBars,
       shape: Border(bottom: BorderSide(color: AppColors.border)),
     ),
     filledButtonTheme: FilledButtonThemeData(

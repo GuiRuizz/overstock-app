@@ -135,71 +135,75 @@ class _OrderSheetState extends ConsumerState<_OrderSheet> {
     final (:units, :place) = (units: widget.units, place: widget.place);
     return PopScope(
       canPop: !_sending,
-      child: SingleChildScrollView(
-        padding: EdgeInsets.fromLTRB(20, 24, 20, 20 + MediaQuery.viewInsetsOf(context).bottom),
-        child: Form(
-          key: _form,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Semantics(
-                header: true,
-                child: Text(widget.title, style: Theme.of(context).textTheme.titleLarge),
-              ),
-              const SizedBox(height: 6),
-              Text(widget.description),
-              for (final note in widget.notes)
-                Padding(padding: const EdgeInsets.only(top: 8), child: Text(note)),
-              if (units != null) ...[
-                const SizedBox(height: 20),
-                TextFormField(
-                  controller: _units,
-                  decoration: InputDecoration(labelText: units.label),
-                  keyboardType: TextInputType.number,
-                  inputFormatters: [
-                    FilteringTextInputFormatter.digitsOnly,
-                    LengthLimitingTextInputFormatter(9),
-                  ],
-                  validator: _checkUnits,
+      // Above the bar of the system, or above the keyboard when it is open.
+      child: SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          padding: EdgeInsets.fromLTRB(20, 24, 20, 20 + MediaQuery.viewInsetsOf(context).bottom),
+          child: Form(
+            key: _form,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Semantics(
+                  header: true,
+                  child: Text(widget.title, style: Theme.of(context).textTheme.titleLarge),
                 ),
-              ],
-              if (place != null) ...[
-                const SizedBox(height: 20),
-                Autocomplete<api.LocationRef>(
-                  textEditingController: _place,
-                  focusNode: _placeFocus,
-                  displayStringForOption: (place) => place.code,
-                  optionsViewOpenDirection: OptionsViewOpenDirection.mostSpace,
-                  optionsBuilder: (value) {
-                    final typed = value.text.trim().toUpperCase();
-                    if (typed.isEmpty) return const [];
-                    return (_places ?? const <api.LocationRef>[])
-                        .where((place) => place.code.startsWith(typed) && place.code != typed)
-                        .take(20);
-                  },
-                  fieldViewBuilder: (_, controller, focus, _) => TextFormField(
-                    controller: controller,
-                    focusNode: focus,
-                    decoration: InputDecoration(labelText: place.label, helperText: place.hint),
-                    textCapitalization: TextCapitalization.characters,
-                    autocorrect: false,
-                    validator: _checkPlace,
+                const SizedBox(height: 6),
+                Text(widget.description),
+                for (final note in widget.notes)
+                  Padding(padding: const EdgeInsets.only(top: 8), child: Text(note)),
+                if (units != null) ...[
+                  const SizedBox(height: 20),
+                  TextFormField(
+                    controller: _units,
+                    decoration: InputDecoration(labelText: units.label),
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [
+                      FilteringTextInputFormatter.digitsOnly,
+                      LengthLimitingTextInputFormatter(9),
+                    ],
+                    validator: _checkUnits,
                   ),
+                ],
+                if (place != null) ...[
+                  const SizedBox(height: 20),
+                  Autocomplete<api.LocationRef>(
+                    textEditingController: _place,
+                    focusNode: _placeFocus,
+                    displayStringForOption: (place) => place.code,
+                    optionsViewOpenDirection: OptionsViewOpenDirection.mostSpace,
+                    optionsBuilder: (value) {
+                      final typed = value.text.trim().toUpperCase();
+                      if (typed.isEmpty) return const [];
+                      return (_places ?? const <api.LocationRef>[])
+                          .where((place) => place.code.startsWith(typed) && place.code != typed)
+                          .take(20);
+                    },
+                    fieldViewBuilder: (_, controller, focus, _) => TextFormField(
+                      controller: controller,
+                      focusNode: focus,
+                      decoration: InputDecoration(labelText: place.label, helperText: place.hint),
+                      textCapitalization: TextCapitalization.characters,
+                      autocorrect: false,
+                      validator: _checkPlace,
+                    ),
+                  ),
+                ],
+                if (_error != null) ...[const SizedBox(height: 16), ErrorText(_error!)],
+                const SizedBox(height: 24),
+                FilledButton(
+                  onPressed: _submit,
+                  child: Text(_sending ? 'Salvando…' : widget.submitLabel),
+                ),
+                const SizedBox(height: 10),
+                OutlinedButton(
+                  onPressed: () => Navigator.maybePop(context),
+                  child: const Text('Voltar'),
                 ),
               ],
-              if (_error != null) ...[const SizedBox(height: 16), ErrorText(_error!)],
-              const SizedBox(height: 24),
-              FilledButton(
-                onPressed: _submit,
-                child: Text(_sending ? 'Salvando…' : widget.submitLabel),
-              ),
-              const SizedBox(height: 10),
-              OutlinedButton(
-                onPressed: () => Navigator.maybePop(context),
-                child: const Text('Voltar'),
-              ),
-            ],
+            ),
           ),
         ),
       ),
