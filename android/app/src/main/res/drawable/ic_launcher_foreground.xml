@@ -3,7 +3,8 @@
     android:height="108dp"
     android:viewportWidth="800"
     android:viewportHeight="800">
-    <group android:translateX="17.5" android:translateY="52.25">
+    <!-- Centered on the house. The pin sticks out to the right. -->
+    <group android:translateX="36.5" android:translateY="52.25">
         <path
             android:fillColor="#005bfc"
             android:pathData="M188 295q0-20 17-28l145-74q13-7 28 0l145 74q14 8 14 26v59q-22-5-43 3v-43q0-9-9-15l-110-55q-11-5-23 0l-110 54q-11 6-11 17v168h-20q-23 0-23-24Z" />
