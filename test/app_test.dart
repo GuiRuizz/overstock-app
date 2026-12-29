@@ -93,6 +93,12 @@ void main() {
       for (final request in server.to('/orders/o1/picks')) request.headers['Idempotency-Key'],
     ];
     expect(keys, hasLength(3));
+    expect(
+      keys,
+      everyElement(
+        matches(r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'),
+      ),
+    );
     expect(keys[1], keys[0]);
     expect(keys[2], isNot(keys[0]));
   });
