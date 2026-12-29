@@ -1,0 +1,20 @@
+swagger_parser:
+  schema_path: contract/openapi.yaml
+  output_directory: lib/api/generated
+  generation:
+    root_api_class_name: OverstockApi
+    http_client: dio
+    serializer: plain
+    page_width: 100
+    # An installed app can be older than the API.
+    unknown_enum_values: preserve
+    prune_unused_models: true
+    # Only what the app calls. Add paths as it grows.
+    operation_filters:
+      include_paths:
+        - /meta
+        - /auth/**
+        - /me
+        - /layout
+        - /orders
+        - /orders/**
