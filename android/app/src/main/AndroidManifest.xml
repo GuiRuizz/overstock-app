@@ -1,5 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.CAMERA"/>
+    <!-- Reads barcodes. A phone without a camera can still install the app and search by name. -->
+    <uses-feature android:name="android.hardware.camera" android:required="false"/>
     <application
         android:label="Overstock"
         android:allowBackup="false"

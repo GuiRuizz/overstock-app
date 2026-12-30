@@ -246,7 +246,7 @@ class _OrderPageState extends ConsumerState<OrderPage> {
                       onDone: _say,
                     ),
                   ),
-                if (session != null && (mine || user.role == api.Role.admin))
+                if (session != null && (mine || user.role == api.AccountRole.accountAdmin))
                   OutlinedButton(
                     onPressed: () => _run(
                       _controller.release,

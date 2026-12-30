@@ -143,3 +143,30 @@ class StatusBadge extends StatelessWidget {
     );
   }
 }
+
+/// The main buttons of a page, always in sight at the bottom.
+class BottomActions extends StatelessWidget {
+  const BottomActions({super.key, required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      color: context.colors.background,
+      border: Border(top: BorderSide(color: context.colors.border)),
+    ),
+    child: SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 10,
+          children: children,
+        ),
+      ),
+    ),
+  );
+}

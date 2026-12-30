@@ -1,6 +1,6 @@
 # overstock-app
 
-Overstock picking app: orders and item locations in 3D.
+Overstock app for the warehouse: order picking with item locations in 3D, and stock counts.
 
 Part of Overstock, with `overstock-api`, `overstock-web` and `overstock-app`. Changes reach `main` through pull requests.
 
@@ -25,7 +25,15 @@ CI runs all of them, and builds the installer.
 
 ## API contract
 
-`contract/openapi.yaml` is a copy of the contract in `overstock-api/docs/openapi.yaml`, **version 2.2.0**. Do not edit it here. To update it, copy the new version, run `dart run swagger_parser`, update the version in this file, and commit the result. `swagger_parser.yaml` lists the paths that the app uses.
+`contract/openapi.yaml` is a copy of the contract in `overstock-api/docs/openapi.yaml`, **version 2.6.0**. Do not edit it here. To update it, copy the new version, run `dart run swagger_parser`, update the version in this file, and commit the result. `swagger_parser.yaml` lists the paths that the app uses.
+
+## Barcodes
+
+A count can find products with the camera, through `mobile_scanner`. The codes are read on the phone, without a connection, by the ML Kit library that is part of the app. The camera permission is only asked for when the reader opens. Without it, search by name, SKU or code still works.
+
+## Features by company
+
+The superadmin turns orders, counts and barcode reading on and off in the app for each company. The app shows what `GET /me` says is on, and asks again when it comes back to the front or the server refuses a feature.
 
 ## 3D view
 

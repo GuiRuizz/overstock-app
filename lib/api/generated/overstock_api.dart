@@ -2,7 +2,9 @@
 
 import 'package:dio/dio.dart' as transport;
 
-import 'exports.dart' as clients show AuthClient, LayoutClient, MetaClient, OrdersClient;
+import 'exports.dart'
+    as clients
+    show AuthClient, CountsClient, LayoutClient, MetaClient, OrdersClient, StockClient;
 
 export 'exports.dart';
 
@@ -11,7 +13,7 @@ final class OverstockApi {
   static const String title = "Overstock API";
 
   /// API version from info.version.
-  static const String apiVersion = "2.2.0";
+  static const String apiVersion = "2.6.0";
 
   /// Exact Swagger or OpenAPI version.
   static const String specVersion = "3.1.0";
@@ -20,7 +22,9 @@ final class OverstockApi {
   final transport.Dio _client;
 
   late final clients.AuthClient auth = clients.AuthClient(_client);
+  late final clients.CountsClient counts = clients.CountsClient(_client);
   late final clients.LayoutClient layout = clients.LayoutClient(_client);
   late final clients.MetaClient meta = clients.MetaClient(_client);
   late final clients.OrdersClient orders = clients.OrdersClient(_client);
+  late final clients.StockClient stock = clients.StockClient(_client);
 }

@@ -3,6 +3,7 @@
 import 'package:dio/dio.dart' show Dio, Options, ResponseType, CancelToken;
 
 import 'models/layout.dart' as models show Layout;
+import 'models/location_contents.dart' as models show LocationContents;
 
 class LayoutClient {
   LayoutClient(this._transport);
@@ -63,5 +64,57 @@ class LayoutClient {
       cancelToken: cancelToken,
     );
     return models.Layout.fromJson(response.data as Map<String, Object?>);
+  }
+
+  /// Contents of a location
+  ///
+  /// FR-9, FR-32, FR-38. Only SKUs recorded there now. A count sends back the `version` it read here.
+  Future<models.LocationContents> getLocation({
+    Map<String, Object?> extra = const {
+      "openapi.servers": [
+        {
+          "url": "/api/v1",
+          "description": "Same origin as the web. The app adds the host of its environment.",
+        },
+      ],
+      "openapi.security": [
+        {"bearerAuth": []},
+        {"cookieAuth": []},
+      ],
+      "openapi.securitySchemes": {
+        "bearerAuth": {
+          "type": "http",
+          "scheme": "bearer",
+          "description": "Opaque session token, used by the app.",
+        },
+        "cookieAuth": {
+          "type": "apiKey",
+          "name": "__Host-overstock_session",
+          "in": "cookie",
+          "description":
+              "Session cookie, used by the web. The server refuses cross-origin changes.",
+        },
+      },
+    },
+    CancelToken? cancelToken,
+    Options? options,
+    required String locationId,
+  }) async {
+    if (const {'', '.', '..'}.contains(Uri.encodeComponent(locationId))) {
+      throw ArgumentError('Invalid path segment.');
+    }
+    final _options = (options ?? Options()).copyWith(
+      method: "GET",
+      responseType: ResponseType.json,
+      extra: {...?options?.extra, ...extra},
+      headers: {...?options?.headers, 'Accept': "application/json"},
+      validateStatus: (status) => status != null && (status == 200),
+    );
+    final response = await _transport.request<dynamic>(
+      "/locations/" + Uri.encodeComponent(locationId),
+      options: _options,
+      cancelToken: cancelToken,
+    );
+    return models.LocationContents.fromJson(response.data as Map<String, Object?>);
   }
 }

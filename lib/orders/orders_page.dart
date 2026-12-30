@@ -5,7 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../api/generated/overstock_api.dart' as api;
 import '../api/problem.dart';
 import '../format.dart';
-import '../session/account_menu.dart';
+import '../home_bar.dart';
 import '../theme.dart';
 import '../viewer/floor_viewer.dart';
 import '../widgets.dart';
@@ -75,10 +75,8 @@ class _OrdersPageState extends ConsumerState<OrdersPage> {
     final orders = ref.watch(ordersProvider(_search));
     final page = orders.value;
     return Scaffold(
-      appBar: AppBar(
-        title: const Logo(height: 30, semanticLabel: 'Overstock'),
-        actions: const [AccountMenu(), SizedBox(width: 8)],
-      ),
+      appBar: homeAppBar(),
+      bottomNavigationBar: const HomeBar(HomeTab.orders),
       body: SafeArea(
         child: RefreshIndicator(
           onRefresh: _refresh,

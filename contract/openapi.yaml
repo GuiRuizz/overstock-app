@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Overstock API
-  version: 2.2.0
+  version: 2.6.0
   summary: Stock locations, counts, order picking and ERP sync status for the Overstock web and app.
   description: |
     **Scope.** Version 1 requirements of the Overstock specification. FR and AC numbers refer to it.
@@ -30,6 +30,16 @@ info:
 
     **Roles.** Each operation lists the roles it accepts in `x-roles`. The server checks them on every
     request (FR-32, NFR-6) and answers 403 otherwise. Operations with `security: []` are public.
+
+    **Companies (FR-48).** Each company has one warehouse and its own users, stock, orders and counts.
+    An administrator or stock staff only ever reaches their own company: records of another one answer
+    404. The single superadmin registers companies, manages their users and answers their support
+    messages. The superadmin belongs to no company, and cannot reach the stock, orders or counts of one. Usernames are unique across all companies.
+
+    **Features (FR-54).** The superadmin turns features on and off for each company, separately on the
+    web and in the app. Operations of a feature name it in `x-feature`, and answer 403
+    `feature_disabled` while it is off on the platform that the user signed in on. Clients show only
+    the `features` of the current user. Turning a feature off deletes nothing.
 
     **Retries.** Every POST that changes data, except sign-in and sign-out, needs an `Idempotency-Key`
     header (NFR-4). Repeating the request with the same key and body returns the first successful
@@ -66,6 +76,12 @@ tags:
     description: Sign-in and the current user.
   - name: Users
     description: User administration.
+  - name: Companies
+    description: Registration of companies, by the superadmin.
+  - name: Support
+    description: Messages between the administrators of a company and the superadmin.
+  - name: Photos
+    description: The photo of a company, and those sent in support messages.
   - name: Layout
     description: Columns, levels and their contents.
   - name: Stock
@@ -104,6 +120,8 @@ paths:
         FR-32. Public. With `client: web` the session token is set only as an HttpOnly, Secure,
         SameSite=Strict cookie and `token` is null. With `client: app` it is returned in `token`
         and no cookie is set.
+        403 `company_inactive` if the password is right but the company was deactivated, and
+        `role_not_allowed` for the superadmin with `client: app`.
       security: []
       requestBody:
         required: true
@@ -122,6 +140,7 @@ paths:
               schema: { $ref: '#/components/schemas/LoginResponse' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
         default: { $ref: '#/components/responses/Problem' }
   /auth/logout:
@@ -130,7 +149,7 @@ paths:
       operationId: logout
       summary: End the current session
       description: FR-32. The token stops working immediately.
-      x-roles: [admin, staff]
+      x-roles: [admin, staff, superadmin]
       responses:
         '204': { description: 'Signed out.' }
         '401': { $ref: '#/components/responses/Unauthorized' }
@@ -141,7 +160,7 @@ paths:
       operationId: getCurrentUser
       summary: Current user, role and warehouse
       description: FR-32.
-      x-roles: [admin, staff]
+      x-roles: [admin, staff, superadmin]
       responses:
         '200':
           description: Current user.
@@ -223,6 +242,388 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+        default: { $ref: '#/components/responses/Problem' }
+
+  /companies:
+    get:
+      tags: [Companies]
+      operationId: listCompanies
+      summary: List companies
+      description: |
+        FR-48. Newest first.
+      x-roles: [superadmin]
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: A page of companies.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CompanyPage' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        default: { $ref: '#/components/responses/Problem' }
+    post:
+      tags: [Companies]
+      operationId: createCompany
+      summary: Register a company
+      description: |
+        FR-48. Creates the company, its first room and its first administrator, who signs in with the
+        given password. 409 `company_name_taken` or `username_taken`; case does not make a name different.
+      x-roles: [superadmin]
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CompanyCreate' }
+      responses:
+        '201':
+          description: Company registered.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Company' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/KeyReused' }
+        default: { $ref: '#/components/responses/Problem' }
+  /companies/{companyId}:
+    patch:
+      tags: [Companies]
+      operationId: updateCompany
+      summary: Rename, activate or deactivate a company, or choose its features
+      description: |
+        FR-48, FR-54. `features` replaces both lists. 400 `not_on_platform` for one that the platform does not have.
+        Deactivating ends every session of the company, and nobody from it can sign in until it is
+        active again. Its data stays. 409 `company_name_taken` or `version_conflict`.
+      x-roles: [superadmin]
+      parameters:
+        - $ref: '#/components/parameters/CompanyId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CompanyUpdate' }
+      responses:
+        '200':
+          description: Updated company.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Company' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      tags: [Companies]
+      operationId: deleteCompany
+      summary: Delete a company that was never used
+      description: |
+        FR-48. Also deletes its users and what came from the ERP. 409 `company_in_use` once it has had
+        racks, counts, stock, picks or support messages: deactivate it instead. 409 `version_conflict`.
+      x-roles: [superadmin]
+      parameters:
+        - $ref: '#/components/parameters/CompanyId'
+        - { name: version, in: query, required: true, schema: { type: integer, minimum: 1 } }
+      responses:
+        '204': { description: 'Company deleted.' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        default: { $ref: '#/components/responses/Problem' }
+  /companies/{companyId}/support-messages:
+    get:
+      tags: [Support]
+      operationId: listCompanySupportMessages
+      summary: Conversation with a company
+      description: |
+        FR-49. Newest first.
+      x-roles: [superadmin]
+      parameters:
+        - $ref: '#/components/parameters/CompanyId'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: A page of messages.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SupportMessagePage' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        default: { $ref: '#/components/responses/Problem' }
+    post:
+      tags: [Support]
+      operationId: answerCompany
+      summary: Send a message to a company
+      description: |
+        FR-49.
+      x-roles: [superadmin]
+      parameters:
+        - $ref: '#/components/parameters/CompanyId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SupportMessageInput' }
+      responses:
+        '201':
+          description: Message sent.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SupportMessage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '422': { $ref: '#/components/responses/KeyReused' }
+        default: { $ref: '#/components/responses/Problem' }
+  /support-messages:
+    get:
+      tags: [Support]
+      operationId: listSupportMessages
+      summary: Conversation of the own company with support
+      description: |
+        FR-49. Newest first. All administrators of the company share it.
+      x-roles: [admin]
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: A page of messages.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SupportMessagePage' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        default: { $ref: '#/components/responses/Problem' }
+    post:
+      tags: [Support]
+      operationId: askSupport
+      summary: Send a message to support
+      description: |
+        FR-49.
+      x-roles: [admin]
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SupportMessageInput' }
+      responses:
+        '201':
+          description: Message sent.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SupportMessage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/KeyReused' }
+        default: { $ref: '#/components/responses/Problem' }
+
+  /companies/{companyId}/users:
+    get:
+      tags: [Users]
+      operationId: listCompanyUsers
+      summary: List the users of a company
+      description: FR-52.
+      x-roles: [superadmin]
+      parameters:
+        - $ref: '#/components/parameters/CompanyId'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: A page of users.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UserPage' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        default: { $ref: '#/components/responses/Problem' }
+    post:
+      tags: [Users]
+      operationId: createCompanyUser
+      summary: Create a user in a company
+      description: FR-52. The superadmin sets the first password. 409 `username_taken`.
+      x-roles: [superadmin]
+      parameters:
+        - $ref: '#/components/parameters/CompanyId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UserCreate' }
+      responses:
+        '201':
+          description: User created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/KeyReused' }
+        default: { $ref: '#/components/responses/Problem' }
+  /companies/{companyId}/users/{userId}:
+    patch:
+      tags: [Users]
+      operationId: updateCompanyUser
+      summary: Change a user of a company
+      description: |
+        FR-52. The same rules as `PATCH /users/{userId}`. Users are deactivated, not deleted, because history refers to them (FR-33). Changing the
+        role, the password or `active` ends the user's sessions. 409 `last_admin` if no active
+        administrator would remain.
+      x-roles: [superadmin]
+      parameters:
+        - $ref: '#/components/parameters/CompanyId'
+        - $ref: '#/components/parameters/UserId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UserUpdate' }
+      responses:
+        '200':
+          description: Updated user.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        default: { $ref: '#/components/responses/Problem' }
+  /companies/{companyId}/support-messages/read:
+    put:
+      tags: [Support]
+      operationId: markCompanySupportRead
+      summary: Remember how far the current user has read
+      description: |
+        FR-53. Each user has their own mark, which never moves back.
+      x-roles: [superadmin]
+      parameters:
+        - $ref: '#/components/parameters/CompanyId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SupportRead' }
+      responses:
+        '204': { description: Saved. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        default: { $ref: '#/components/responses/Problem' }
+  /support-messages/read:
+    put:
+      tags: [Support]
+      operationId: markSupportRead
+      summary: Remember how far the current user has read
+      description: |
+        FR-53. Each user has their own mark, which never moves back.
+      x-roles: [admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SupportRead' }
+      responses:
+        '204': { description: Saved. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        default: { $ref: '#/components/responses/Problem' }
+  /support-messages/unread:
+    get:
+      tags: [Support]
+      operationId: countUnreadSupport
+      summary: How many messages the current user has not read
+      description: |
+        FR-53. Counts what the other side wrote: support for an administrator, and every company for the
+        superadmin. Clients can ask often, because this does not keep the session from expiring.
+      x-roles: [admin, superadmin]
+      responses:
+        '200':
+          description: The number of messages.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SupportUnread' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        default: { $ref: '#/components/responses/Problem' }
+  /company/photo:
+    put:
+      tags: [Photos]
+      operationId: setCompanyPhoto
+      summary: Set or replace the photo of the own company
+      description: |
+        FR-50. The new photo gets a new ID, in `warehouse.photoId` of `GET /me`.
+      x-roles: [admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PhotoInput' }
+      responses:
+        '204': { description: Photo saved. }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/PhotosUnavailable' }
+        default: { $ref: '#/components/responses/Problem' }
+    delete:
+      tags: [Photos]
+      operationId: removeCompanyPhoto
+      summary: Remove the photo of the own company
+      description: |
+        FR-50. Also succeeds if there is none.
+      x-roles: [admin]
+      responses:
+        '204': { description: Photo removed. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        default: { $ref: '#/components/responses/Problem' }
+  /photos/{photoId}:
+    get:
+      tags: [Photos]
+      operationId: getPhoto
+      summary: A photo
+      description: |
+        FR-50, FR-51. Everyone in a company can see its photo. Only its administrators and the superadmin
+        can see the photos of its support conversation. For anyone else, the answer is 404.
+      x-roles: [admin, staff, superadmin]
+      parameters:
+        - $ref: '#/components/parameters/PhotoId'
+      responses:
+        '200':
+          description: The photo.
+          content:
+            image/jpeg:
+              schema: { type: string, format: binary }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/PhotosUnavailable' }
         default: { $ref: '#/components/responses/Problem' }
 
   /layout:
@@ -618,6 +1019,7 @@ paths:
 
         Both modes: 409 `location_removed`.
       x-roles: [admin, staff]
+      x-feature: moves
       parameters:
         - $ref: '#/components/parameters/PlacementId'
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -645,6 +1047,7 @@ paths:
       summary: Stock history, newest first
       description: FR-33. Read-only. No operation edits or deletes a record. Quantities can be unknown.
       x-roles: [admin]
+      x-feature: history
       parameters:
         - name: skuId
           in: query
@@ -683,6 +1086,7 @@ paths:
       summary: List orders or find one by number
       description: FR-11, FR-26. Oldest first.
       x-roles: [admin, staff]
+      x-feature: orders
       parameters:
         - name: status
           in: query
@@ -727,6 +1131,7 @@ paths:
         Reads never extend a session. It works from stored data when the ERP is down (AC-12); see
         `GET /sync/status` for the age of that data.
       x-roles: [admin, staff]
+      x-feature: orders
       parameters:
         - $ref: '#/components/parameters/OrderId'
       responses:
@@ -746,6 +1151,7 @@ paths:
         Units already picked in an earlier session stay picked. 409
         `order_being_picked`, `picker_busy` (with `orderId` of the other order) or `order_not_open`.
       x-roles: [admin, staff]
+      x-feature: orders
       parameters:
         - $ref: '#/components/parameters/OrderId'
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -763,6 +1169,7 @@ paths:
       summary: Look again for missing units
       description: FR-18, FR-20. Reserves stock that became available after the start. No effect in volatile mode.
       x-roles: [admin, staff]
+      x-feature: orders
       parameters:
         - $ref: '#/components/parameters/OrderId'
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -783,6 +1190,7 @@ paths:
         FR-20. Ends the reservation and makes the order open again. Units already picked stay picked. The
         picker who holds the session, or any administrator.
       x-roles: [admin, staff]
+      x-feature: orders
       parameters:
         - $ref: '#/components/parameters/OrderId'
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -805,6 +1213,7 @@ paths:
         unless `acceptMissing` is true. 409
         `returns_pending` while picked units must be put back.
       x-roles: [admin, staff]
+      x-feature: orders
       parameters:
         - $ref: '#/components/parameters/OrderId'
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -844,6 +1253,7 @@ paths:
         409 `session_expired`, `order_cancelled` (FR-30) or `units_exceed_line`. 400 if a location is
         missing in fixed mode.
       x-roles: [admin, staff]
+      x-feature: orders
       parameters:
         - $ref: '#/components/parameters/OrderId'
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -877,6 +1287,7 @@ paths:
         Volatile mode: changes no quantity. The last-seen time goes back to what it was before the pick,
         unless it was renewed since.
       x-roles: [admin, staff]
+      x-feature: orders
       parameters:
         - $ref: '#/components/parameters/OrderId'
         - name: pickId
@@ -911,6 +1322,7 @@ paths:
 
         409 `not_reserved_here` (fixed mode), `not_recorded_here` (volatile mode) or `location_removed`.
       x-roles: [admin, staff]
+      x-feature: orders
       parameters:
         - $ref: '#/components/parameters/OrderId'
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -938,6 +1350,7 @@ paths:
         To any location, which renews the last-seen time. Fixed mode adds them as loose units; volatile
         mode changes no quantity. 409 `units_exceed_return` or `location_removed`.
       x-roles: [admin, staff]
+      x-feature: orders
       parameters:
         - $ref: '#/components/parameters/OrderId'
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -1014,6 +1427,7 @@ paths:
       description: |
         FR-40, FR-43.
       x-roles: [admin, staff]
+      x-feature: counts
       parameters:
         - $ref: '#/components/parameters/Limit'
         - $ref: '#/components/parameters/Cursor'
@@ -1034,6 +1448,7 @@ paths:
         `count_in_progress` with `countId` if there is one already. 409 `mode_not_volatile` in fixed mode.
         `withQuantities` is the full count needed before changing to fixed mode.
       x-roles: [admin, staff]
+      x-feature: counts
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
@@ -1060,6 +1475,7 @@ paths:
       description: |
         FR-40. Pausing needs no call: the count stays open and anyone can continue it.
       x-roles: [admin, staff]
+      x-feature: counts
       parameters:
         - $ref: '#/components/parameters/CountId'
       responses:
@@ -1079,6 +1495,7 @@ paths:
       description: |
         FR-40, FR-41. All in one response. `visited=false` gives what is still to do.
       x-roles: [admin, staff]
+      x-feature: counts
       parameters:
         - $ref: '#/components/parameters/CountId'
         - name: visited
@@ -1112,6 +1529,7 @@ paths:
 
         Also 409 `count_closed` or `location_removed`.
       x-roles: [admin, staff]
+      x-feature: counts
       parameters:
         - $ref: '#/components/parameters/CountId'
         - name: locationId
@@ -1144,6 +1562,7 @@ paths:
       description: |
         FR-41. Includes SKUs recorded only at locations not visited yet.
       x-roles: [admin, staff]
+      x-feature: counts
       parameters:
         - $ref: '#/components/parameters/CountId'
         - $ref: '#/components/parameters/Limit'
@@ -1167,6 +1586,7 @@ paths:
         with stock were not found, unless `acceptIncomplete` is true. Locations not visited keep their
         last-seen times. 409 `count_closed` if it is not open.
       x-roles: [admin, staff]
+      x-feature: counts
       parameters:
         - $ref: '#/components/parameters/CountId'
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -1196,6 +1616,7 @@ paths:
         For a count started by mistake. The due date does not move. Locations already finished stay as recorded.
         409 `count_closed` if it is not open.
       x-roles: [admin]
+      x-feature: counts
       parameters:
         - $ref: '#/components/parameters/CountId'
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -1220,6 +1641,7 @@ paths:
         FR-43. 409 `count_not_completed` before completion or after cancellation. The interval is never
         changed automatically.
       x-roles: [admin]
+      x-feature: counts
       parameters:
         - $ref: '#/components/parameters/CountId'
       responses:
@@ -1372,6 +1794,16 @@ components:
       in: path
       required: true
       schema: { type: string, format: uuid }
+    CompanyId:
+      name: companyId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    PhotoId:
+      name: photoId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
     RoomId:
       name: roomId
       in: path
@@ -1416,8 +1848,9 @@ components:
           schema: { $ref: '#/components/schemas/Problem' }
     Forbidden:
       description: |
-        Signed in but not allowed. Code `role_not_allowed`, or `not_session_owner` when another picker
-        holds the order.
+        Not allowed. Code `role_not_allowed`, `not_session_owner` when another picker holds the order, or
+        `company_inactive` at sign-in. `feature_disabled` when the superadmin turned the feature off for the
+        company on this platform.
       content:
         application/problem+json:
           schema: { $ref: '#/components/schemas/Problem' }
@@ -1457,6 +1890,12 @@ components:
         Retry-After:
           description: Seconds to wait.
           schema: { type: integer }
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    PhotosUnavailable:
+      description: |
+        Code `photos_unavailable`. The storage of the photos does not answer. Everything else still works.
       content:
         application/problem+json:
           schema: { $ref: '#/components/schemas/Problem' }
@@ -1520,6 +1959,11 @@ components:
       type: string
       description: '`staff` is stock staff: they view stock, pick orders, record moves and carry out counts.'
       enum: [admin, staff]
+    AccountRole:
+      type: string
+      description: The roles of users of a company, and `superadmin`, who belongs to none.
+      enum: [admin, staff, superadmin]
+      x-enum-varnames: [AccountAdmin, AccountStaff, AccountSuperadmin]
     LoginRequest:
       type: object
       required: [username, password, client]
@@ -1534,25 +1978,52 @@ components:
         token: { type: [string, 'null'], description: 'Null for the web.' }
         expiresAt: { type: string, format: date-time }
         user: { $ref: '#/components/schemas/CurrentUser' }
+    Feature:
+      type: string
+      description: |
+        A part of the system that can be turned off for a company. The web has `orders`, `counts`, `moves`
+        and `history`. The app has `orders`, `counts` and `barcode`, which is reading codes with the camera.
+      enum: [orders, counts, moves, history, barcode]
+      x-enum-varnames: [FeatureOrders, FeatureCounts, FeatureMoves, FeatureHistory, FeatureBarcode]
+    CompanyFeatures:
+      type: object
+      description: The features that are on, for each platform.
+      required: [web, app]
+      properties:
+        web:
+          type: array
+          maxItems: 20
+          items: { $ref: '#/components/schemas/Feature' }
+        app:
+          type: array
+          maxItems: 20
+          items: { $ref: '#/components/schemas/Feature' }
     CurrentUser:
       type: object
-      required: [id, username, displayName, role, warehouse]
+      required: [id, username, displayName, role, warehouse, features]
       properties:
+        features:
+          type: array
+          description: What the company can use on the platform of this session. Empty for the superadmin.
+          items: { $ref: '#/components/schemas/Feature' }
         id: { type: string, format: uuid }
         username: { type: string }
         displayName: { type: string }
-        role: { $ref: '#/components/schemas/Role' }
-        warehouse: { $ref: '#/components/schemas/Warehouse' }
+        role: { $ref: '#/components/schemas/AccountRole' }
+        warehouse:
+          $ref: '#/components/schemas/Warehouse'
+          description: The superadmin has none. The ID is then all zeros, and matches nothing.
     Warehouse:
       type: object
-      description: Version 1 has exactly one.
+      description: Each company has exactly one, with the same name and ID.
       required: [id, name]
       properties:
         id: { type: string, format: uuid }
         name: { type: string }
+        photoId: { type: string, format: uuid, description: 'For `GET /photos/{photoId}`. Absent without a photo.' }
     User:
       type: object
-      required: [id, username, displayName, role, active, version]
+      required: [id, username, displayName, role, active, version, createdAt]
       properties:
         id: { type: string, format: uuid }
         username: { type: string }
@@ -1560,6 +2031,7 @@ components:
         role: { $ref: '#/components/schemas/Role' }
         active: { type: boolean }
         version: { type: integer }
+        createdAt: { type: string, format: date-time }
     UserCreate:
       type: object
       required: [username, displayName, role, password]
@@ -1584,6 +2056,93 @@ components:
         items:
           type: array
           items: { $ref: '#/components/schemas/User' }
+        nextCursor: { type: [string, 'null'] }
+
+    Company:
+      type: object
+      required: [id, name, active, version, awaitingReply, lastMessageAt, unreadMessages, features]
+      properties:
+        features: { $ref: '#/components/schemas/CompanyFeatures' }
+        id: { type: string, format: uuid }
+        name: { type: string }
+        active: { type: boolean }
+        version: { type: integer }
+        awaitingReply: { type: boolean, description: Whether the last support message is from the company. }
+        lastMessageAt: { type: [string, 'null'], format: date-time }
+        unreadMessages: { type: integer, description: Messages from the company that the superadmin has not read. }
+    CompanyCreate:
+      type: object
+      required: [name, admin]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        admin: { $ref: '#/components/schemas/FirstAdmin' }
+    FirstAdmin:
+      type: object
+      required: [username, displayName, password]
+      properties:
+        username: { type: string, minLength: 3, maxLength: 60, pattern: '^[a-z0-9._-]+$' }
+        displayName: { type: string, minLength: 1, maxLength: 100 }
+        password: { type: string, format: password, minLength: 10, maxLength: 200 }
+    CompanyUpdate:
+      type: object
+      required: [version]
+      properties:
+        version: { type: integer, minimum: 1 }
+        name: { type: string, minLength: 1, maxLength: 100 }
+        active: { type: boolean }
+        features: { $ref: '#/components/schemas/CompanyFeatures' }
+    CompanyPage:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/Company' }
+        nextCursor: { type: [string, 'null'] }
+    SupportMessage:
+      type: object
+      required: [id, body, authorName, fromSupport, sentAt]
+      properties:
+        id: { type: string, format: uuid }
+        body: { type: string }
+        authorName: { type: string }
+        fromSupport: { type: boolean, description: Whether the superadmin wrote it. }
+        sentAt: { type: string, format: date-time }
+        photoId: { type: string, format: uuid, description: 'For `GET /photos/{photoId}`. Absent without a photo.' }
+    SupportMessageInput:
+      type: object
+      required: [body]
+      properties:
+        body: { type: string, maxLength: 2000, description: Can be empty only with a photo. }
+        photo: { $ref: '#/components/schemas/Photo' }
+    SupportRead:
+      type: object
+      required: [lastMessageId]
+      properties:
+        lastMessageId: { type: string, format: uuid, description: The newest message on the screen. }
+    SupportUnread:
+      type: object
+      required: [count]
+      properties:
+        count: { type: integer }
+    PhotoInput:
+      type: object
+      required: [photo]
+      properties:
+        photo: { $ref: '#/components/schemas/Photo' }
+    Photo:
+      type: string
+      format: byte
+      minLength: 4
+      maxLength: 4000000
+      description: A JPEG in Base64, of at most 3 MB and 4096 pixels on each side.
+    SupportMessagePage:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/SupportMessage' }
         nextCursor: { type: [string, 'null'] }
 
     Layout:

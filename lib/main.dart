@@ -4,6 +4,10 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'api/problem.dart';
+import 'counts/count_location_page.dart';
+import 'counts/count_page.dart';
+import 'counts/counts_page.dart';
+import 'home_bar.dart';
 import 'orders/order_page.dart';
 import 'orders/orders_page.dart';
 import 'session/account_menu.dart';
@@ -37,20 +41,49 @@ class _App extends ConsumerStatefulWidget {
 
 class _AppState extends ConsumerState<_App> {
   final _sessionChanged = ValueNotifier(0);
+  late final _lifecycle = AppLifecycleListener(
+    onResume: () => ref.read(sessionProvider.notifier).refreshUser(),
+  );
   late final _router = GoRouter(
     refreshListenable: _sessionChanged,
     redirect: (_, state) {
-      final signedIn = ref.read(sessionProvider).value is SignedIn;
-      final atEntrance = state.matchedLocation == '/entrar';
-      if (!signedIn) return atEntrance ? null : '/entrar';
-      return atEntrance ? '/pedidos' : null;
+      final session = ref.read(sessionProvider).value;
+      final path = state.matchedLocation;
+      if (session is! SignedIn) return path == '/entrar' ? null : '/entrar';
+      final tabs = HomeTab.of(session.user);
+      if (tabs.any((tab) => path.startsWith(tab.path))) return null;
+      return tabs.firstOrNull?.path ?? '/sem-recursos';
     },
     initialLocation: '/pedidos',
     routes: [
       GoRoute(path: '/entrar', builder: (_, _) => const _Entrance()),
+      GoRoute(path: '/sem-recursos', builder: (_, _) => const NothingOnPage()),
+      GoRoute(
+        path: '/contagens',
+        pageBuilder: (_, _) => const NoTransitionPage(child: CountsPage()),
+        routes: [
+          GoRoute(
+            path: ':countId',
+            builder: (_, state) => CountPage(countId: state.pathParameters['countId']!),
+            routes: [
+              GoRoute(
+                path: ':locationId',
+                builder: (_, state) {
+                  final locationId = state.pathParameters['locationId']!;
+                  return CountLocationPage(
+                    key: ValueKey(locationId),
+                    countId: state.pathParameters['countId']!,
+                    locationId: locationId,
+                  );
+                },
+              ),
+            ],
+          ),
+        ],
+      ),
       GoRoute(
         path: '/pedidos',
-        builder: (_, _) => const OrdersPage(),
+        pageBuilder: (_, _) => const NoTransitionPage(child: OrdersPage()),
         routes: [
           GoRoute(
             path: ':orderId',
@@ -65,7 +98,14 @@ class _AppState extends ConsumerState<_App> {
   );
 
   @override
+  void initState() {
+    super.initState();
+    _lifecycle;
+  }
+
+  @override
   void dispose() {
+    _lifecycle.dispose();
     _router.dispose();
     _sessionChanged.dispose();
     super.dispose();
