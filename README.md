@@ -31,6 +31,15 @@ CI runs all of them, and builds the installer.
 
 `contract/openapi.yaml` is a copy of the contract in `overstock-api/docs/openapi.yaml`, **version 2.6.0**. Do not edit it here. To update it, copy the new version, run `dart run swagger_parser`, update the version in this file, and commit the result. `swagger_parser.yaml` lists the paths that the app uses.
 
+## Saved access
+
+After a sign-in with the password, the app can save the access behind the lock of the phone: fingerprint, PIN, pattern or password. The username and the password are encrypted with a key in the Android Keystore, and Android only uses it after the person passes the check. The session token only stays in memory.
+
+- The app asks for the lock each time it opens, and when it comes back after 5 minutes away.
+- Signing out keeps the saved access. "Remover este acesso do celular" on the sign-in page deletes it.
+- It needs Android 11 or later and a lock on the phone. Without them, or without saving, the person types the password each time the app opens.
+- Anyone who can unlock the phone can use the saved access, so do not save it on a phone whose PIN is shared.
+
 ## Barcodes
 
 A count can find products with the camera, through `mobile_scanner`. The codes are read on the phone, without a connection, by the ML Kit library that is part of the app. The camera permission is only asked for when the reader opens. Without it, search by name, SKU or code still works.

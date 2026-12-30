@@ -2,8 +2,10 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:overstock_app/main.dart';
+import 'package:overstock_app/session/phone_lock.dart';
 import 'package:overstock_app/session/session.dart';
 
+import 'fake_phone.dart';
 import 'fake_server.dart';
 
 void main() {
@@ -19,9 +21,16 @@ void main() {
     // The bars of the system, as on a phone with three buttons.
     tester.view.padding = tester.view.viewPadding = const FakeViewPadding(top: 40, bottom: 52);
     addTearDown(tester.view.reset);
-    FlutterSecureStorage.setMockInitialValues(signedIn ? {'token': 'secret'} : {});
+    final phone = FakePhone();
+    FlutterSecureStorage.setMockInitialValues({});
+    if (signedIn) phone.remember();
     await tester.pumpWidget(
-      OverstockRoot(overrides: [httpAdapterProvider.overrideWithValue(server)]),
+      OverstockRoot(
+        overrides: [
+          httpAdapterProvider.overrideWithValue(server),
+          phoneLockProvider.overrideWithValue(phone),
+        ],
+      ),
     );
     await tester.pumpAndSettle();
   }
@@ -54,7 +63,7 @@ void main() {
     expect(find.text('Pedido 1001'), findsOneWidget);
     expect(server.to('/auth/login').last.headers, isNot(contains('Authorization')));
     expect(server.to('/orders').first.headers, containsPair('Authorization', 'Bearer secret'));
-    expect(await const FlutterSecureStorage().read(key: 'token'), 'secret');
+    expect(await const FlutterSecureStorage().read(key: 'token'), isNull);
   });
 
   testWidgets('picks an order from two rooms and completes it', (tester) async {
@@ -217,11 +226,11 @@ void main() {
     expect(await const FlutterSecureStorage().read(key: 'token'), isNull);
   });
 
-  testWidgets('keeps the session when there is no connection at the start', (tester) async {
+  testWidgets('keeps the saved access when there is no connection at the start', (tester) async {
     server.next['/meta'] = [null];
     await open(tester);
     expect(find.textContaining('Verifique a conexão'), findsOneWidget);
-    await tap(tester, 'Tentar novamente');
+    await tap(tester, 'Desbloquear');
     expect(find.text('Pedido 1001'), findsOneWidget);
   });
 
@@ -229,7 +238,7 @@ void main() {
     server.minimumAppVersion = '1.0.1';
     await open(tester);
     expect(find.textContaining('Peça a versão nova'), findsOneWidget);
-    expect(server.to('/me'), isEmpty);
+    expect(server.to('/auth/login'), isEmpty);
   });
 
   testWidgets('keeps every button clear of the bars of the system', (tester) async {
@@ -283,8 +292,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Sair'));
     await tester.pumpAndSettle();
-    expect(find.text('Entrar no Overstock'), findsOneWidget);
-    expect(await const FlutterSecureStorage().read(key: 'token'), isNull);
+    expect(find.text('Desbloquear'), findsOneWidget);
     expect(await const FlutterSecureStorage().read(key: 'theme'), 'dark');
   });
 

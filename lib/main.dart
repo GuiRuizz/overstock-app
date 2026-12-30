@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:flutter/services.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
@@ -12,6 +15,7 @@ import 'home_bar.dart';
 import 'orders/order_page.dart';
 import 'orders/orders_page.dart';
 import 'session/account_menu.dart';
+import 'session/lock_page.dart';
 import 'session/login_page.dart';
 import 'session/session.dart';
 import 'theme.dart';
@@ -38,6 +42,9 @@ class OverstockRoot extends StatelessWidget {
   );
 }
 
+/// How long the app can be away before it asks for the lock of the phone again.
+final lockAfterProvider = Provider((_) => const Duration(minutes: 5));
+
 class _App extends ConsumerStatefulWidget {
   const _App();
 
@@ -45,11 +52,17 @@ class _App extends ConsumerStatefulWidget {
   ConsumerState<_App> createState() => _AppState();
 }
 
-class _AppState extends ConsumerState<_App> {
+class _AppState extends ConsumerState<_App> with WidgetsBindingObserver {
   final _sessionChanged = ValueNotifier(0);
   late final _lifecycle = AppLifecycleListener(
-    onResume: () => ref.read(sessionProvider.notifier).refreshUser(),
+    onHide: () => _hiddenAt = DateTime.now(),
+    onResume: () {
+      _lockAfterAway();
+      ref.read(sessionProvider.notifier).refreshUser();
+    },
   );
+  DateTime? _hiddenAt;
+  bool _locked = false;
   late final _router = GoRouter(
     refreshListenable: _sessionChanged,
     redirect: (_, state) {
@@ -107,10 +120,30 @@ class _AppState extends ConsumerState<_App> {
   void initState() {
     super.initState();
     _lifecycle;
+    // Before the router, so the back button cannot reach the pages under the lock.
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  Future<bool> didPopRoute() async {
+    if (_locked) unawaited(SystemNavigator.pop());
+    return _locked;
+  }
+
+  void _lockAfterAway() {
+    final hiddenAt = _hiddenAt;
+    _hiddenAt = null;
+    if (hiddenAt == null) return;
+    final away = DateTime.now().difference(hiddenAt);
+    final session = ref.read(sessionProvider).value;
+    if (session is SignedIn && session.saved && away >= ref.read(lockAfterProvider)) {
+      setState(() => _locked = true);
+    }
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _lifecycle.dispose();
     _router.dispose();
     _sessionChanged.dispose();
@@ -119,7 +152,10 @@ class _AppState extends ConsumerState<_App> {
 
   @override
   Widget build(BuildContext context) {
-    ref.listen(sessionProvider, (_, _) => _sessionChanged.value++);
+    ref.listen(sessionProvider, (_, session) {
+      _sessionChanged.value++;
+      if (_locked && session.value is! SignedIn) setState(() => _locked = false);
+    });
     return MaterialApp.router(
       title: 'Overstock',
       debugShowCheckedModeBanner: false,
@@ -132,8 +168,18 @@ class _AppState extends ConsumerState<_App> {
       supportedLocales: const [Locale('pt', 'BR')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
       routerConfig: _router,
-      builder: (context, child) =>
-          AnnotatedRegion(value: systemBars(Theme.of(context).brightness), child: child!),
+      builder: (context, child) => AnnotatedRegion(
+        value: systemBars(Theme.of(context).brightness),
+        child: Stack(
+          children: [
+            ExcludeSemantics(
+              excluding: _locked,
+              child: ExcludeFocus(excluding: _locked, child: child!),
+            ),
+            if (_locked) LockPage(onUnlocked: () => setState(() => _locked = false)),
+          ],
+        ),
+      ),
     );
   }
 }
