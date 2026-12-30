@@ -106,6 +106,15 @@ class OrderController extends AsyncNotifier<api.OrderDetail> {
     (orders, key) => orders.confirmPick(orderId: orderId, idempotencyKey: key, body: body),
   );
 
+  /// Looks again for units that are missing, and gives the order as it is afterwards.
+  Future<api.OrderDetail> lookAgain() async {
+    await _send(
+      'again',
+      (orders, key) => orders.reallocatePicking(orderId: orderId, idempotencyKey: key),
+    );
+    return state.requireValue;
+  }
+
   Future<void> undo(String pickId) => _send(
     'undo $pickId',
     (orders, key) => orders.undoPick(orderId: orderId, pickId: pickId, idempotencyKey: key),
@@ -137,3 +146,8 @@ class OrderController extends AsyncNotifier<api.OrderDetail> {
     }
   }
 }
+
+/// In fixed mode the order takes only what it has reserved, and units can be missing.
+bool isFixed(api.OrderLine line) =>
+    line.tasks.any((task) => task.location.stockMode == api.StockMode.fixed) ||
+    (line.missingUnits > 0 && !line.unresolved);

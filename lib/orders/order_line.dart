@@ -58,6 +58,47 @@ class _OrderLineCardState extends ConsumerState<OrderLineCard> {
     }
   }
 
+  Future<void> _pickLess(api.PickTask task) async {
+    var taken = 0;
+    final done = await showOrderSheet(
+      context,
+      title: 'Separar ${_line.skuCode}',
+      description:
+          'Há ${formatUnits(task.units)} reservadas para este pedido em ${task.location.code}.',
+      units: (label: 'Unidades que você pegou', initial: task.units, most: task.units),
+      submitLabel: 'Confirmar',
+      send: (units, _) {
+        taken = units;
+        return _controller.pick(
+          api.PickRequest(lineId: _line.id, locationId: task.location.id, units: units),
+        );
+      },
+    );
+    if (done && mounted) widget.onDone('${_line.skuCode}: ${formatUnits(taken)} separadas.');
+  }
+
+  Future<void> _lookAgain() async {
+    if (_sending) return;
+    setState(() {
+      _sending = true;
+      _error = null;
+    });
+    try {
+      final after = await _controller.lookAgain();
+      final line = after.lines.where((line) => line.id == _line.id).firstOrNull;
+      if (!mounted) return;
+      widget.onDone(
+        line?.missingUnits == 0
+            ? '${_line.skuCode}: unidades reservadas.'
+            : '${_line.skuCode}: ainda não há unidades livres para tudo.',
+      );
+    } catch (error) {
+      if (mounted) setState(() => _error = errorMessage(error));
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+
   Future<void> _pickOther() async {
     var taken = 0;
     final done = await showOrderSheet(
@@ -83,12 +124,15 @@ class _OrderLineCardState extends ConsumerState<OrderLineCard> {
   }
 
   Future<void> _notFound(api.LocationRef from) async {
+    final fixed = from.stockMode == api.StockMode.fixed;
     final done = await showOrderSheet(
       context,
       title: '${_line.skuCode} não está em ${from.code}?',
       description:
-          'O produto deixa de estar registrado nesse lugar, e o sistema mostra o próximo onde '
-          'procurar. Se você pegou parte das unidades, confirme essa parte antes.',
+          '${fixed ? 'O sistema procura as unidades em outro lugar e não manda mais ninguém para lá, '
+                    'até um administrador conferir.' : 'O produto deixa de estar registrado nesse '
+                    'lugar, e o sistema mostra o próximo onde procurar.'} '
+          'Se você pegou parte das unidades, confirme essa parte antes.',
       place: (
         label: 'Encontrei em outro lugar (opcional)',
         hint: 'Coluna e nível, como A03-2.',
@@ -103,7 +147,11 @@ class _OrderLineCardState extends ConsumerState<OrderLineCard> {
       ),
     );
     if (done && mounted) {
-      widget.onDone('${_line.skuCode} não está mais registrado em ${from.code}.');
+      widget.onDone(
+        fixed
+            ? '${_line.skuCode}: ${from.code} ficou marcado para um administrador conferir.'
+            : '${_line.skuCode} não está mais registrado em ${from.code}.',
+      );
     }
   }
 
@@ -138,9 +186,8 @@ class _OrderLineCardState extends ConsumerState<OrderLineCard> {
     final text = Theme.of(context).textTheme;
     final line = _line;
     final task = line.tasks.firstOrNull;
+    final fixed = isFixed(line);
     final barcode = line.barcode;
-    // So that both fit beside each other on a common phone.
-    final narrow = OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 10));
     return Panel(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -194,7 +241,26 @@ class _OrderLineCardState extends ConsumerState<OrderLineCard> {
                   ),
               ],
             ),
-          if (widget.active && task != null) _taskBox(task),
+          if (widget.active)
+            for (final task in line.tasks) ...[
+              _taskBox(task),
+              if (fixed && widget.mine) _taskActions(task),
+            ],
+          if (widget.active && line.missingUnits > 0 && !line.unresolved)
+            Notice(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 10,
+                children: [
+                  Text(
+                    'Faltam ${formatUnits(line.missingUnits)}: não há mais unidades livres '
+                    'registradas no armazém.',
+                  ),
+                  if (widget.mine)
+                    OutlinedButton(onPressed: _lookAgain, child: const Text('Procurar de novo')),
+                ],
+              ),
+            ),
           if (widget.active && line.locationUnknown)
             const Notice(
               child: Text(
@@ -213,7 +279,11 @@ class _OrderLineCardState extends ConsumerState<OrderLineCard> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  task != null ? 'Se não estiver lá, procure em:' : 'Procure primeiro em:',
+                  task != null
+                      ? 'Se não estiver lá, procure em:'
+                      : fixed
+                      ? 'Outros lugares do produto:'
+                      : 'Procure primeiro em:',
                   style: text.bodySmall?.copyWith(fontWeight: FontWeight.w600),
                 ),
                 for (final other in line.otherLocations)
@@ -227,41 +297,10 @@ class _OrderLineCardState extends ConsumerState<OrderLineCard> {
             ),
           // Beside the button that was used, so it is in sight.
           if (_error != null) ErrorText(_error!),
-          if (widget.mine && _left > 0 && !line.unresolved) ...[
-            if (task != null)
-              FilledButton(
-                onPressed: () => _run(
-                  () => _controller.pick(
-                    api.PickRequest(
-                      lineId: line.id,
-                      locationId: task.location.id,
-                      units: task.units,
-                    ),
-                  ),
-                  '${line.skuCode}: ${formatUnits(task.units)} separadas.',
-                ),
-                child: Text(_sending ? 'Salvando…' : 'Peguei ${formatUnits(task.units)}'),
-              )
-            else
-              FilledButton(onPressed: _pickOther, child: const Text('Informar o que peguei')),
-            if (task != null)
-              Wrap(
-                spacing: 10,
-                runSpacing: 10,
-                children: [
-                  OutlinedButton(
-                    style: narrow,
-                    onPressed: _pickOther,
-                    child: const Text('Outra quantidade ou lugar'),
-                  ),
-                  OutlinedButton(
-                    style: narrow,
-                    onPressed: () => _notFound(task.location),
-                    child: const Text('Não encontrei'),
-                  ),
-                ],
-              ),
-          ],
+          if (widget.mine && _left > 0 && !line.unresolved && !fixed)
+            task != null
+                ? _taskActions(task)
+                : FilledButton(onPressed: _pickOther, child: const Text('Informar o que peguei')),
           if (line.returnUnits > 0)
             Notice(
               child: Column(
@@ -301,6 +340,56 @@ class _OrderLineCardState extends ConsumerState<OrderLineCard> {
               ),
         ],
       ),
+    );
+  }
+
+  Widget _taskActions(api.PickTask task) {
+    final code = task.location.code;
+    final fixed = task.location.stockMode == api.StockMode.fixed;
+    // An item can have several places in fixed mode, so a screen reader also says which one.
+    String? label(String text) => fixed ? text : null;
+    // So that both fit beside each other on a common phone.
+    final narrow = OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 10));
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 12,
+      children: [
+        FilledButton(
+          onPressed: () => _run(
+            () => _controller.pick(
+              api.PickRequest(lineId: _line.id, locationId: task.location.id, units: task.units),
+            ),
+            '${_line.skuCode}: ${formatUnits(task.units)} separadas.',
+          ),
+          child: Text(
+            _sending ? 'Salvando…' : 'Peguei ${formatUnits(task.units)}',
+            semanticsLabel: label('Peguei ${formatUnits(task.units)} de $code'),
+          ),
+        ),
+        Wrap(
+          spacing: 10,
+          runSpacing: 10,
+          children: [
+            if (!fixed)
+              OutlinedButton(
+                style: narrow,
+                onPressed: _pickOther,
+                child: const Text('Outra quantidade ou lugar'),
+              )
+            else if (task.units > 1)
+              OutlinedButton(
+                style: narrow,
+                onPressed: () => _pickLess(task),
+                child: Text('Peguei menos', semanticsLabel: label('Peguei menos de $code')),
+              ),
+            OutlinedButton(
+              style: narrow,
+              onPressed: () => _notFound(task.location),
+              child: Text('Não encontrei', semanticsLabel: label('Não encontrei em $code')),
+            ),
+          ],
+        ),
+      ],
     );
   }
 

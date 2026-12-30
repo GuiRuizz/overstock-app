@@ -139,6 +139,7 @@ class _OrderPageState extends ConsumerState<OrderPage> {
     final mine = _isMine(detail);
     if (order.status != api.OrderStatus.open && !mine) return null;
     final all = lines.every((line) => line.pickedUnits >= line.orderedUnits);
+    final reserved = lines.any((line) => isFixed(line) && line.tasks.isNotEmpty);
     const complete = Text('Concluir separação');
     return DecoratedBox(
       decoration: BoxDecoration(
@@ -153,6 +154,11 @@ class _OrderPageState extends ConsumerState<OrderPage> {
               ? FilledButton(
                   onPressed: () => _run(_controller.start, 'Separação iniciada.'),
                   child: Text(_sending ? 'Iniciando…' : 'Começar a separar'),
+                )
+              : reserved
+              ? Text(
+                  'Para concluir, confirme antes “Peguei” ou “Não encontrei” em cada lugar.',
+                  style: TextStyle(color: context.colors.mutedForeground),
                 )
               : all && !order.returnsPending
               ? FilledButton(onPressed: () => _complete(lines), child: complete)

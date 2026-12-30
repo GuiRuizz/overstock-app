@@ -31,8 +31,10 @@ const _byCode = {
   'validation_failed': 'Confira os dados informados.',
   'not_found': 'Este registro não existe mais. Atualize a lista.',
   'location_removed': 'Esta localização foi removida da planta. Escolha outra.',
-  'not_implemented':
-      'A separação de pedidos ainda funciona só no estoque volátil, e o armazém está no modo fixo.',
+  'not_reserved_here':
+      'O pedido não tem mais essas unidades reservadas neste lugar. Confira a lista, que foi '
+      'atualizada.',
+  'tasks_open': 'Ainda há unidades reservadas para pegar. Confirme “Peguei” ou “Não encontrei” em cada lugar.',
   'order_not_open': 'Este pedido já foi separado ou cancelado.',
   'order_being_picked': 'Outra pessoa já está separando este pedido.',
   'picker_busy': 'Você já está separando outro pedido. Conclua ou libere esse pedido antes.',
