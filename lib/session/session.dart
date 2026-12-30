@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../api/generated/overstock_api.dart';
+import '../api/problem.dart';
 
 /// The version of this app. A test keeps it equal to the one in pubspec.yaml.
 const appVersion = '1.0.0';
@@ -106,6 +107,20 @@ class SessionController extends AsyncNotifier<Session> {
     if (session is SignedIn) unawaited(session.api.auth.logout().catchError((_) {}));
   }
 
+  /// The superadmin can turn features on and off at any time.
+  Future<void> refreshUser() async {
+    final session = state.value;
+    if (session is! SignedIn) return;
+    try {
+      final user = await session.api.auth.getCurrentUser();
+      if (identical(state.value, session)) {
+        state = AsyncData(SignedIn(api: session.api, user: user));
+      }
+    } catch (_) {
+      // It stays as it was. The next request shows what is wrong.
+    }
+  }
+
   Future<void> _leave({required bool expired}) async {
     await _storage.delete(key: _tokenKey);
     state = AsyncData(SignedOut(expired: expired));
@@ -136,6 +151,7 @@ class SessionController extends AsyncNotifier<Session> {
           final ended = error.response?.statusCode == 401 && session is SignedIn;
           // An answer to an earlier session must not end the current one.
           if (ended && identical(session.api, api)) unawaited(_leave(expired: true));
+          if (Problem.of(error)?.code == 'feature_disabled') unawaited(refreshUser());
           handler.next(error);
         },
       ),

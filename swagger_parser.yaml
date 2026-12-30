@@ -18,3 +18,12 @@ swagger_parser:
         - /layout
         - /orders
         - /orders/**
+        - /counts
+        - /counts/{countId}
+        - /counts/{countId}/locations
+        - /counts/{countId}/locations/{locationId}/finish
+        - /counts/{countId}/not-found-skus
+        - /counts/{countId}/complete
+        - /locations/{locationId}
+        - /skus
+        - /stock-settings

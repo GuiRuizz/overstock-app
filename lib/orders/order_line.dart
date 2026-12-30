@@ -131,16 +131,7 @@ class _OrderLineCardState extends ConsumerState<OrderLineCard> {
     if (done && mounted) widget.onDone('${_line.skuCode}: ${formatUnits(returned)} devolvidas.');
   }
 
-  /// The name of the room, only when there is more than one.
-  String? _roomOf(api.LocationRef place) {
-    final layout = ref.watch(layoutProvider).value;
-    if (layout == null || layout.rooms.length < 2) return null;
-    final roomId = layout.columns
-        .where((column) => column.id == place.columnId)
-        .firstOrNull
-        ?.roomId;
-    return layout.rooms.where((room) => room.id == roomId).firstOrNull?.name;
-  }
+  String? _roomOf(api.LocationRef place) => roomOf(ref.watch(layoutProvider).value, place);
 
   @override
   Widget build(BuildContext context) {

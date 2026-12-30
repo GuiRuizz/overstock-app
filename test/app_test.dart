@@ -190,7 +190,7 @@ void main() {
   });
 
   testWidgets('changes the appearance, keeps it, and signs out from the menu', (tester) async {
-    Brightness shown() => Theme.of(tester.element(find.text('Pedidos'))).brightness;
+    Brightness shown() => Theme.of(tester.element(find.text('Pedidos').first)).brightness;
 
     await open(tester);
     expect(shown(), Brightness.light);
@@ -205,7 +205,7 @@ void main() {
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.text('Sair'), findsNothing);
-    expect(find.text('Pedidos'), findsOneWidget);
+    expect(find.text('Pedidos').first, findsOneWidget);
 
     await tester.tap(find.byTooltip('Sua conta'));
     await tester.pumpAndSettle();
@@ -220,6 +220,6 @@ void main() {
     tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
     addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
     await open(tester);
-    expect(Theme.of(tester.element(find.text('Pedidos'))).brightness, Brightness.dark);
+    expect(Theme.of(tester.element(find.text('Pedidos').first)).brightness, Brightness.dark);
   });
 }

@@ -2,13 +2,16 @@ import 'package:dio/dio.dart';
 
 /// The refusal of the server, or null when it gave no answer that this app understands.
 class Problem {
-  const Problem({required this.code, this.requestId, this.orderId});
+  const Problem({required this.code, this.requestId, this.orderId, this.countId});
 
   final String code;
   final String? requestId;
 
   /// With `picker_busy`, the order the person already has.
   final String? orderId;
+
+  /// With `count_in_progress`, the open count.
+  final String? countId;
 
   static Problem? of(Object? error) {
     final data = error is DioException ? error.response?.data : null;
@@ -17,6 +20,7 @@ class Problem {
         code: code,
         requestId: data['requestId'] as String?,
         orderId: data['orderId'] as String?,
+        countId: data['countId'] as String?,
       ),
       _ => null,
     };
@@ -45,6 +49,18 @@ const _byCode = {
   'returns_pending': 'Antes de concluir, devolva ao estoque as unidades separadas a mais.',
   'idempotency_key_reused':
       'Não foi possível confirmar este envio. Confira a lista antes de tentar novamente.',
+  'mode_not_volatile': 'A contagem é só para o estoque volátil, e o armazém está no modo fixo.',
+  'count_in_progress': 'Já existe uma contagem em andamento. Só pode haver uma por vez.',
+  'count_closed': 'Esta contagem já foi concluída ou cancelada.',
+  'count_incomplete': 'A contagem não foi concluída, porque ainda faltam localizações ou produtos. Confira o que falta.',
+  'quantity_required': 'Informe a quantidade de cada produto.',
+  'version_conflict':
+      'O registro deste lugar mudou enquanto você contava. Confira a lista atual. O que você marcou '
+      'continua marcado.',
+  'feature_disabled':
+      'Este recurso está desligado para a sua empresa no aplicativo. Fale com o administrador.',
+  'company_inactive':
+      'O acesso da sua empresa está desativado. Fale com o responsável pelo Overstock.',
   'role_not_allowed': 'Sua conta não tem permissão para fazer isso.',
 };
 

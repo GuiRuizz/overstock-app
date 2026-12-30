@@ -14,6 +14,12 @@ class FakeServer implements HttpClientAdapter {
   String minimumAppVersion = '1.0.0';
   bool picking = false;
   final picked = <String, int>{};
+  Json currentUser = user;
+  String? countStatus;
+  bool withQuantities = false;
+  String stockMode = 'volatile';
+  final visited = <String>{};
+  List<Json> skus = [];
 
   Iterable<RequestOptions> to(String path) => requests.where((request) => request.path == path);
 
@@ -37,11 +43,11 @@ class FakeServer implements HttpClientAdapter {
       case '/meta':
         return _json(200, {'contractVersion': '2.2.0', 'minimumAppVersion': minimumAppVersion});
       case '/auth/login':
-        return _json(200, {'token': 'secret', 'expiresAt': _time, 'user': user});
+        return _json(200, {'token': 'secret', 'expiresAt': _time, 'user': currentUser});
       case '/auth/logout':
         return ResponseBody.fromString('', 204);
       case '/me':
-        return _json(200, user);
+        return _json(200, currentUser);
       case '/layout':
         return _json(200, layout);
       case '/orders':
@@ -49,6 +55,74 @@ class FakeServer implements HttpClientAdapter {
           'items': [order()['order']],
           'nextCursor': null,
         });
+      case '/stock-settings':
+        return _json(200, {
+          'stockMode': stockMode,
+          'countIntervalDays': 7,
+          'chosen': true,
+          'timeZone': 'America/Sao_Paulo',
+          'schedule': stockMode == 'fixed'
+              ? null
+              : {'lastCompletedAt': null, 'dueDate': '2026-12-28', 'status': 'overdue'},
+          'openCountId': null,
+          'version': 1,
+        });
+      case '/counts' when options.method == 'POST':
+        countStatus = 'open';
+        withQuantities = sent['withQuantities'] as bool;
+        return _json(201, _count);
+      case '/counts':
+        return _json(200, {
+          'items': [if (countStatus != null) _count],
+          'nextCursor': null,
+        });
+      case '/counts/c1':
+        return _json(200, _count);
+      case '/counts/c1/complete':
+        countStatus = 'completed';
+        return _json(200, _count);
+      case '/counts/c1/locations':
+        return _json(200, {
+          'items': [
+            for (final place in [_place('a', 'A01', 1), _place('b', 'B01', 2)])
+              {
+                'location': place,
+                'visited': visited.contains(place['id']),
+                'finishedAt': visited.contains(place['id']) ? _time : null,
+                'finishedBy': visited.contains(place['id']) ? 'Pessoa Teste' : null,
+              },
+          ],
+        });
+      case '/counts/c1/not-found-skus':
+        return _json(200, {
+          'items': [if (visited.length < 2) sku('s9', 'SKU009', 'Boné', null)],
+          'nextCursor': null,
+        });
+      case '/locations/a1':
+        return _json(200, {
+          'location': _place('a', 'A01', 1),
+          'version': 7,
+          'placements': _recorded,
+        });
+      case '/locations/b2':
+        return _json(200, {
+          'location': _place('b', 'B01', 2),
+          'version': 3,
+          'placements': <Json>[],
+        });
+      case '/counts/c1/locations/a1/finish' || '/counts/c1/locations/b2/finish':
+        final id = options.path.split('/')[4];
+        visited.add(id);
+        return _json(200, {
+          'contents': {
+            'location': id == 'a1' ? _place('a', 'A01', 1) : _place('b', 'B01', 2),
+            'version': 8,
+            'placements': <Json>[],
+          },
+          'count': _count,
+        });
+      case '/skus':
+        return _json(200, {'items': skus, 'nextCursor': null});
       case '/orders/o1':
         break;
       case '/orders/o1/picking/start':
@@ -140,7 +214,50 @@ class FakeServer implements HttpClientAdapter {
 
   static const _time = '2026-12-29T15:00:00Z';
 
+  Json get _count => {
+    'id': 'c1',
+    'status': countStatus,
+    'withQuantities': withQuantities,
+    'startedAt': _time,
+    'startedBy': 'Ana Souza',
+    'endedAt': countStatus == 'open' ? null : _time,
+    'visitedLocations': visited.length,
+    'totalLocations': 2,
+  };
+
+  /// At A01-1, before anyone counts it.
+  static final _recorded = [
+    for (final (id, code, name) in [('s1', 'SKU001', 'Calça jeans'), ('s2', 'SKU002', 'Camisa')])
+      {
+        'id': 'p$id',
+        'sku': {'id': id, 'code': code, 'name': name, 'photoUrl': null},
+        'location': _place('a', 'A01', 1),
+        'quantity': null,
+        'quantityRecordedAt': null,
+        'reservedUnits': 0,
+        'lastSeenAt': _time,
+        'possiblyOutdated': false,
+        'reportedMissingAt': null,
+        'version': 1,
+      },
+  ];
+
+  static Json sku(String id, String code, String name, String? barcode) => {
+    'id': id,
+    'code': code,
+    'name': name,
+    'photoUrl': null,
+    'barcode': barcode,
+    'active': true,
+    'erpUnits': 10,
+    'needsLocation': false,
+    'placedUnits': null,
+    'unplacedUnits': null,
+    'overplacedUnits': null,
+  };
+
   static const user = {
+    'features': ['orders', 'counts', 'barcode'],
     'id': 'u1',
     'username': 'teste',
     'displayName': 'Pessoa Teste',

@@ -18,6 +18,8 @@ class AuthClient {
   /// FR-32. Public. With `client: web` the session token is set only as an HttpOnly, Secure,
   /// SameSite=Strict cookie and `token` is null. With `client: app` it is returned in `token`
   /// and no cookie is set.
+  /// 403 `company_inactive` if the password is right but the company was deactivated, and
+  /// `role_not_allowed` for the superadmin with `client: app`.
   Future<models.LoginResponse> login({
     Map<String, Object?> extra = const {
       "openapi.servers": [
