@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../api/generated/overstock_api.dart' as api;
+import '../api/paged.dart';
 import '../format.dart';
 import '../session/session.dart';
 
@@ -8,10 +9,25 @@ final stockSettingsProvider = FutureProvider.autoDispose(
   (ref) => ref.watch(apiProvider).counts.getStockSettings(),
 );
 
-/// The open count and the latest ones. The web has the older ones and the results.
-final countsProvider = FutureProvider.autoDispose(
-  (ref) async => (await ref.watch(apiProvider).counts.listCounts(limit: 10)).items,
+/// The newest first, so an open count is always on the first page. The web has the results.
+final countsProvider = AsyncNotifierProvider.autoDispose<CountsController, Paged<api.Count>>(
+  CountsController.new,
 );
+
+class CountsController extends PagedController<api.Count> {
+  @override
+  int get pageSize => 20;
+
+  @override
+  Future<Paged<api.Count>> load(
+    api.OverstockApi client, {
+    required int limit,
+    String? cursor,
+  }) async {
+    final page = await client.counts.listCounts(limit: limit, cursor: cursor);
+    return (items: page.items, next: page.nextCursor);
+  }
+}
 
 typedef CountDetail = ({api.Count count, List<api.CountLocation> locations});
 
@@ -24,10 +40,29 @@ final countProvider = FutureProvider.autoDispose.family<CountDetail, String>((re
   return (count: count, locations: locations.items);
 });
 
-/// Products with stock in the ERP that nobody found in this count, up to the 200 that one page holds.
-final notFoundProvider = FutureProvider.autoDispose.family<api.SkuPage, String>(
-  (ref, id) => ref.watch(apiProvider).counts.listSkusNotFoundInCount(countId: id, limit: 200),
-);
+/// Products with stock in the ERP that nobody found in this count.
+final notFoundProvider = AsyncNotifierProvider.autoDispose
+    .family<NotFoundController, Paged<api.Sku>, String>(NotFoundController.new);
+
+class NotFoundController extends PagedController<api.Sku> {
+  NotFoundController(this.countId);
+
+  final String countId;
+
+  /// Completing a count says how many are missing, so the first page is the largest one.
+  @override
+  int get pageSize => 200;
+
+  @override
+  Future<Paged<api.Sku>> load(api.OverstockApi client, {required int limit, String? cursor}) async {
+    final page = await client.counts.listSkusNotFoundInCount(
+      countId: countId,
+      limit: limit,
+      cursor: cursor,
+    );
+    return (items: page.items, next: page.nextCursor);
+  }
+}
 
 final contentsProvider = FutureProvider.autoDispose.family<api.LocationContents, String>(
   (ref, id) => ref.watch(apiProvider).layout.getLocation(locationId: id),

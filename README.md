@@ -48,6 +48,10 @@ A count can find products with the camera, through `mobile_scanner`. The codes a
 
 The superadmin turns orders, counts and barcode reading on and off in the app for each company. The app shows what `GET /me` says is on, and asks again when it comes back to the front or the server refuses a feature.
 
+## Lists
+
+Orders, earlier counts and products not found load one page at a time, when the person gets close to the end. `PagedController` in `lib/api/paged.dart` holds what was loaded, and `LoadMore` in `lib/loading.dart` asks for the next page. When a list loads again, it brings back up to 200 items, so it does not jump to the top.
+
 ## 3D view
 
 `assets/viewer/viewer.html` is built by `overstock-web` from the same code as its own 3D view. Do not edit it here. To update it, take `index.html` from the artifact `app-viewer` of a CI run in `overstock-web`, save it with that name, and run `sha256sum assets/viewer/viewer.html > assets/viewer/viewer.sha256`.

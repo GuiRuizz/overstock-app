@@ -7,6 +7,7 @@ import '../api/generated/overstock_api.dart' as api;
 import '../api/problem.dart';
 import '../format.dart';
 import '../home_bar.dart';
+import '../loading.dart';
 import '../session/session.dart';
 import '../theme.dart';
 import '../widgets.dart';
@@ -62,8 +63,8 @@ class _CountsPageState extends ConsumerState<CountsPage> {
   Widget build(BuildContext context) {
     final settings = ref.watch(stockSettingsProvider);
     final counts = ref.watch(countsProvider);
-    final open = counts.value?.where(isOpen).firstOrNull;
-    final past = counts.value?.where((count) => !isOpen(count)).toList();
+    final open = counts.value?.items.where(isOpen).firstOrNull;
+    final past = counts.value?.items.where((count) => !isOpen(count)).toList();
     final volatile = settings.value?.stockMode == api.StockMode.volatile;
     final error = settings.error ?? counts.error;
     final text = Theme.of(context).textTheme;
@@ -88,9 +89,7 @@ class _CountsPageState extends ConsumerState<CountsPage> {
               if (error != null)
                 LoadError(message: errorMessage(error), onRetry: _refresh)
               else if (!settings.hasValue || !counts.hasValue)
-                const Center(
-                  child: Padding(padding: EdgeInsets.all(32), child: CircularProgressIndicator()),
-                ),
+                const SkeletonCards(),
               if (settings.hasValue && counts.hasValue) ...[
                 if (settings.value!.schedule case final schedule?) ...[
                   _Schedule(schedule),
@@ -115,6 +114,11 @@ class _CountsPageState extends ConsumerState<CountsPage> {
                   const SizedBox(height: 12),
                   for (final count in past) _PastCount(count),
                 ],
+                if (counts.value!.next != null)
+                  LoadMore(
+                    key: ObjectKey(counts.value!.items),
+                    load: ref.read(countsProvider.notifier).loadMore,
+                  ),
               ],
             ],
           ),

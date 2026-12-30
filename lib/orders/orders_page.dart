@@ -6,6 +6,7 @@ import '../api/generated/overstock_api.dart' as api;
 import '../api/problem.dart';
 import '../format.dart';
 import '../home_bar.dart';
+import '../loading.dart';
 import '../theme.dart';
 import '../viewer/floor_viewer.dart';
 import '../widgets.dart';
@@ -23,8 +24,6 @@ class _OrdersPageState extends ConsumerState<OrdersPage> {
   OrderSearch _search = (list: OrderList.open, number: '');
   // The API counts reading as use of the session, so there is no timer.
   late final _lifecycle = AppLifecycleListener(onResume: _refresh);
-  bool _loadingMore = false;
-  String? _moreError;
 
   @override
   void initState() {
@@ -47,25 +46,7 @@ class _OrdersPageState extends ConsumerState<OrdersPage> {
     }
   }
 
-  void _show(OrderSearch search) => setState(() {
-    _search = search;
-    _moreError = null;
-  });
-
-  Future<void> _loadMore() async {
-    if (_loadingMore) return;
-    setState(() {
-      _loadingMore = true;
-      _moreError = null;
-    });
-    try {
-      await ref.read(ordersProvider(_search).notifier).loadMore();
-    } catch (error) {
-      if (mounted) setState(() => _moreError = errorMessage(error));
-    } finally {
-      if (mounted) setState(() => _loadingMore = false);
-    }
-  }
+  void _show(OrderSearch search) => setState(() => _search = search);
 
   @override
   Widget build(BuildContext context) {
@@ -128,9 +109,7 @@ class _OrdersPageState extends ConsumerState<OrdersPage> {
               if (orders.hasError)
                 _padded(LoadError(message: errorMessage(orders.error!), onRetry: _refresh))
               else if (page == null)
-                const Center(
-                  child: Padding(padding: EdgeInsets.all(32), child: CircularProgressIndicator()),
-                ),
+                _padded(const SkeletonCards()),
               if (page != null) ...[
                 if (page.items.isEmpty)
                   _padded(
@@ -141,17 +120,13 @@ class _OrdersPageState extends ConsumerState<OrdersPage> {
                     ),
                   ),
                 for (final order in page.items) _OrderCard(order),
-                if (page.nextCursor != null)
+                if (page.next != null)
                   _padded(
-                    OutlinedButton(
-                      onPressed: _loadMore,
-                      child: Text(_loadingMore ? 'Carregando…' : 'Carregar mais pedidos'),
+                    LoadMore(
+                      key: ObjectKey(page.items),
+                      load: ref.read(ordersProvider(_search).notifier).loadMore,
                     ),
                   ),
-                if (_moreError != null) ...[
-                  const SizedBox(height: 12),
-                  _padded(ErrorText(_moreError!)),
-                ],
               ],
             ],
           ),

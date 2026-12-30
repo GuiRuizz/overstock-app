@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../api/attempt.dart';
 import '../api/generated/overstock_api.dart' as api;
+import '../api/paged.dart';
 import '../api/problem.dart';
 import '../session/session.dart';
 
@@ -26,34 +27,27 @@ enum OrderList {
 typedef OrderSearch = ({OrderList list, String number});
 
 final ordersProvider = AsyncNotifierProvider.autoDispose
-    .family<OrdersController, api.OrderPage, OrderSearch>(OrdersController.new);
+    .family<OrdersController, Paged<api.OrderSummary>, OrderSearch>(OrdersController.new);
 
-/// The orders loaded so far, as one page.
-class OrdersController extends AsyncNotifier<api.OrderPage> {
+class OrdersController extends PagedController<api.OrderSummary> {
   OrdersController(this.search);
 
   final OrderSearch search;
 
   @override
-  Future<api.OrderPage> build() => _load(ref.watch(apiProvider));
-
-  Future<api.OrderPage> _load(api.OverstockApi client, {String? cursor}) =>
-      client.orders.listOrders(
-        status: search.list.status,
-        returnsPending: search.list.returnsPending,
-        number: search.number.isEmpty ? null : search.number,
-        cursor: cursor,
-      );
-
-  Future<void> loadMore() async {
-    final before = state.value;
-    if (before?.nextCursor == null) return;
-    final next = await _load(ref.read(apiProvider), cursor: before!.nextCursor);
-    // The list may have been loaded again in the meantime.
-    if (!ref.mounted || !identical(state.value, before)) return;
-    state = AsyncData(
-      api.OrderPage(items: [...before.items, ...next.items], nextCursor: next.nextCursor),
+  Future<Paged<api.OrderSummary>> load(
+    api.OverstockApi client, {
+    required int limit,
+    String? cursor,
+  }) async {
+    final page = await client.orders.listOrders(
+      status: search.list.status,
+      returnsPending: search.list.returnsPending,
+      number: search.number.isEmpty ? null : search.number,
+      limit: limit,
+      cursor: cursor,
     );
+    return (items: page.items, next: page.nextCursor);
   }
 }
 

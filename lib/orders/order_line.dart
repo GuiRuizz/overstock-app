@@ -207,6 +207,16 @@ class _OrderLineCardState extends ConsumerState<OrderLineCard> {
                     cacheWidth: 168,
                     fit: BoxFit.cover,
                     excludeFromSemantics: true,
+                    frameBuilder: (context, photo, frame, atOnce) => ColoredBox(
+                      color: context.colors.muted,
+                      child: atOnce
+                          ? photo
+                          : AnimatedOpacity(
+                              opacity: frame == null ? 0 : 1,
+                              duration: const Duration(milliseconds: 250),
+                              child: photo,
+                            ),
+                    ),
                     errorBuilder: (_, _, _) => const SizedBox.shrink(),
                   ),
                 ),
