@@ -8,11 +8,15 @@ Part of Overstock, with `overstock-api`, `overstock-web` and `overstock-app`. Ch
 
 Needs Android 8 or later, 64-bit. Every CI run keeps the installer as the artifact `overstock-apk`. Each one is signed with a temporary key, so remove the old app before you install a new one.
 
-The address of the server is part of the app: `flutter build apk --dart-define=API_URL=https://...`. Without it, the app uses `http://localhost:8190`, for a phone linked to a computer with `adb reverse tcp:8190 tcp:8190`. There is no public server yet, so CI builds that one. Always use `https` for a real server.
+The installer from CI uses the address in `.env.example`, the public demo server.
 
 ## Develop
 
-Needs Flutter 3.50.1.
+Needs Flutter 3.50.1. Copy `.env.example` to `.env` first, then use `flutter run`. Git ignores `.env`, and the build fails without it.
+
+`API_URL` in `.env` is the address of the server, without `/api`. For a server on your computer, use `http://localhost:8190` and link the phone with `adb reverse tcp:8190 tcp:8190`. Always use `https` for any other server. After you change `.env`, stop the app and start it again.
+
+The file goes inside the installer, where anyone can read it. Never put a password or a key in it.
 
 | Command | Does |
 |---|---|

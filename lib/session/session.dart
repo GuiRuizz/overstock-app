@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:dio/dio.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
@@ -10,9 +11,9 @@ import '../api/problem.dart';
 /// The version of this app. A test keeps it equal to the one in pubspec.yaml.
 const appVersion = '1.0.0';
 
-/// The server, chosen when the app is built, so nobody has to type it. The default is for a phone
-/// linked to the computer of a developer with `adb reverse tcp:8190 tcp:8190`.
-const apiUrl = String.fromEnvironment('API_URL', defaultValue: 'http://localhost:8190');
+/// The server, from the `.env` that is built into the app, so nobody has to type it. Tests do not
+/// load that file, so they get the fallback.
+String get apiUrl => dotenv.isInitialized ? dotenv.get('API_URL') : 'http://localhost:8190';
 
 sealed class Session {
   const Session();

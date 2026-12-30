@@ -1,3 +1,4 @@
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:go_router/go_router.dart';
@@ -16,7 +17,12 @@ import 'session/session.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
-void main() => runApp(const OverstockRoot());
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  // Before anything reads apiUrl.
+  await dotenv.load();
+  runApp(const OverstockRoot());
+}
 
 class OverstockRoot extends StatelessWidget {
   const OverstockRoot({super.key, this.overrides = const []});

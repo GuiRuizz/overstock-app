@@ -10,6 +10,7 @@ dependencies:
   dio: ^5.12.0
   flutter:
     sdk: flutter
+  flutter_dotenv: ^6.0.2
   flutter_riverpod: ^3.5.0
   flutter_secure_storage: ^11.2.0
   go_router: ^18.2.1
@@ -26,6 +27,8 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   assets:
+    # Copied from .env.example. The build fails without it.
+    - .env
     - assets/images/logo.png
     - assets/viewer/viewer.html
     - assets/fonts/OFL.txt
