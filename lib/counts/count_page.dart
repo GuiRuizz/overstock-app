@@ -4,8 +4,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../api/attempt.dart';
 import '../api/generated/overstock_api.dart' as api;
+import '../api/paged.dart';
 import '../api/problem.dart';
 import '../format.dart';
+import '../loading.dart';
 import '../orders/order_sheet.dart';
 import '../orders/orders.dart';
 import '../session/session.dart';
@@ -56,7 +58,7 @@ class _CountPageState extends ConsumerState<CountPage> {
 
   void _open(api.LocationRef place) => context.push('/contagens/${widget.countId}/${place.id}');
 
-  Future<void> _complete(CountDetail detail, api.SkuPage? notFound) async {
+  Future<void> _complete(CountDetail detail, Paged<api.Sku>? notFound) async {
     final toDo = [
       for (final place in detail.locations)
         if (!place.visited) place.location.code,
@@ -65,7 +67,7 @@ class _CountPageState extends ConsumerState<CountPage> {
     final incomplete = toDo.isNotEmpty || missing.isNotEmpty;
     String some(List<String> codes) =>
         '${codes.take(12).join(', ')}${codes.length > 12 ? ' e outros' : ''}';
-    final more = notFound?.nextCursor == null ? '' : 'mais de ';
+    final more = notFound?.next == null ? '' : 'mais de ';
     final done = await showOrderSheet(
       context,
       title: incomplete ? 'Concluir com itens faltando?' : 'Concluir a contagem?',
@@ -120,14 +122,14 @@ class _CountPageState extends ConsumerState<CountPage> {
           : _actions(detail, notFound.value),
       body: SafeArea(
         child: detail == null
-            ? Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: count.hasError
-                      ? LoadError(message: errorMessage(count.error!), onRetry: _refresh)
-                      : const CircularProgressIndicator(),
-                ),
-              )
+            ? count.hasError
+                  ? Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: LoadError(message: errorMessage(count.error!), onRetry: _refresh),
+                      ),
+                    )
+                  : const SkeletonPage()
             : RefreshIndicator(
                 onRefresh: _refresh,
                 child: _lists(detail, notFound, layout, count.hasError ? count.error : null),
@@ -136,7 +138,7 @@ class _CountPageState extends ConsumerState<CountPage> {
     );
   }
 
-  Widget _actions(CountDetail detail, api.SkuPage? notFound) {
+  Widget _actions(CountDetail detail, Paged<api.Sku>? notFound) {
     final next = nextPlace(detail.locations);
     const complete = Text('Concluir contagem');
     void onComplete() => _complete(detail, notFound);
@@ -153,7 +155,7 @@ class _CountPageState extends ConsumerState<CountPage> {
 
   Widget _lists(
     CountDetail detail,
-    AsyncValue<api.SkuPage> notFound,
+    AsyncValue<Paged<api.Sku>> notFound,
     api.Layout? layout,
     Object? error,
   ) {
@@ -195,7 +197,7 @@ class _CountPageState extends ConsumerState<CountPage> {
             if (skus.items[i].erpUnits case final units?) '${formatUnits(units)} no ERP',
           ].join(', '),
         ),
-        skus == null ? '' : 'Todos os produtos com estoque no ERP foram encontrados.',
+        'Todos os produtos com estoque no ERP foram encontrados.',
       ),
     };
     final header = Column(
@@ -242,10 +244,10 @@ class _CountPageState extends ConsumerState<CountPage> {
         if (_list == _List.notFound && notFound.hasError)
           LoadError(message: errorMessage(notFound.error!), onRetry: _refresh)
         else if (length == 0)
-          Text(empty),
+          skus == null && _list == _List.notFound ? const SkeletonCards() : Text(empty),
       ],
     );
-    final more = _list == _List.notFound && skus?.nextCursor != null;
+    final more = _list == _List.notFound && skus?.next != null;
     // Only what is in sight is built: a warehouse can have thousands of places.
     return ListView.builder(
       physics: const AlwaysScrollableScrollPhysics(),
@@ -255,7 +257,10 @@ class _CountPageState extends ConsumerState<CountPage> {
           ? header
           : index <= length
           ? row(index - 1)
-          : Text('Há mais produtos. A lista completa está na web.', style: muted),
+          : LoadMore(
+              key: ObjectKey(skus!.items),
+              load: ref.read(notFoundProvider(widget.countId).notifier).loadMore,
+            ),
     );
   }
 }

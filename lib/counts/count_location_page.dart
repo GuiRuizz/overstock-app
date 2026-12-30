@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../api/attempt.dart';
 import '../api/generated/overstock_api.dart' as api;
 import '../api/problem.dart';
+import '../loading.dart';
 import '../orders/order_sheet.dart';
 import '../orders/orders.dart';
 import '../scanner/scanner_page.dart';
@@ -278,19 +279,19 @@ class _CountLocationPageState extends ConsumerState<CountLocationPage> {
                 ),
               )
             : base == null || open == null
-            ? Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: error == null
-                      ? const CircularProgressIndicator()
-                      : LoadError(
+            ? error == null
+                  ? const SkeletonPage()
+                  : Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: LoadError(
                           message: errorMessage(error),
                           onRetry: () => ref
                             ..invalidate(countProvider(widget.countId))
                             ..invalidate(contentsProvider(widget.locationId)),
                         ),
-                ),
-              )
+                      ),
+                    )
             : _form(count.value!.count, base, roomOf(layout, base.location)),
       ),
     );

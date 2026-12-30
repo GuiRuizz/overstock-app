@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../api/generated/overstock_api.dart' as api;
 import '../api/problem.dart';
 import '../format.dart';
+import '../loading.dart';
 import '../session/session.dart';
 import '../theme.dart';
 import '../widgets.dart';
@@ -116,14 +117,14 @@ class _OrderPageState extends ConsumerState<OrderPage> {
       ),
       body: SafeArea(
         child: detail == null
-            ? Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: order.hasError
-                      ? LoadError(message: errorMessage(order.error!), onRetry: _refresh)
-                      : const CircularProgressIndicator(),
-                ),
-              )
+            ? order.hasError
+                  ? Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: LoadError(message: errorMessage(order.error!), onRetry: _refresh),
+                      ),
+                    )
+                  : const SkeletonPage()
             : _picking(detail, loadError: order.hasError ? order.error : null),
       ),
       // Here, messages show above it and never cover the button.
