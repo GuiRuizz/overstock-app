@@ -99,6 +99,78 @@ void main() {
     expect(keys[2], isNot(keys[0]));
   });
 
+  testWidgets('fixed mode: takes from each reserved place and looks for the rest', (tester) async {
+    /// The first line only, with units at two levels of the first rack.
+    Json fixed(Map<int, int> unitsByLevel, int missing) {
+      final order = (server..picking = true).order();
+      final line = (order['lines']! as List).first as Json;
+      final place = ((line['tasks']! as List).first as Json)['location']! as Json;
+      return {
+        ...order,
+        'lines': [
+          {
+            ...line,
+            'orderedUnits': 9,
+            'missingUnits': missing,
+            'tasks': [
+              for (final MapEntry(key: level, value: units) in unitsByLevel.entries)
+                {
+                  'location': {
+                    ...place,
+                    'id': 'a$level',
+                    'level': level,
+                    'code': 'A01-$level',
+                    'stockMode': 'fixed',
+                  },
+                  'units': units,
+                  'lastSeenAt': '2026-12-29T15:00:00Z',
+                  'possiblyOutdated': false,
+                },
+            ],
+          },
+        ],
+      };
+    }
+
+    const path = '/orders/o1';
+    server.next.addAll({
+      path: [
+        (200, fixed({1: 5, 3: 2}, 2)),
+      ],
+      '$path/picks': [
+        (200, fixed({1: 5}, 2)),
+        (200, fixed({1: 1}, 2)),
+      ],
+      '$path/picking/reallocate': [
+        (200, fixed({1: 1, 2: 2}, 0)),
+      ],
+      '$path/not-found-reports': [(200, fixed({}, 3))],
+    });
+    await openOrder(tester, start: false);
+    expect(find.textContaining('Faltam 2 un.'), findsOneWidget);
+    expect(find.text('Outra quantidade ou lugar'), findsNothing);
+    expect(find.text('Concluir separação'), findsNothing);
+    expect(find.textContaining('Para concluir, confirme antes'), findsOneWidget);
+
+    await tap(tester, 'Peguei 2 un.');
+    expect(server.to('$path/picks').last.data, contains('"locationId":"a3","units":2'));
+    await tap(tester, 'Peguei menos');
+    await tester.enterText(find.widgetWithText(TextFormField, 'Unidades que você pegou'), '4');
+    await tap(tester, 'Confirmar');
+    expect(server.to('$path/picks').last.data, contains('"locationId":"a1","units":4'));
+    expect(find.text('Peguei menos'), findsNothing, reason: 'one unit is all or nothing');
+
+    await tap(tester, 'Procurar de novo');
+    expect(find.text('SKU002: unidades reservadas.'), findsOneWidget);
+    await tap(tester, 'Não encontrei');
+    expect(find.text('SKU002 não está em A01-2?'), findsOneWidget);
+    await tap(tester, 'Confirmar que não está');
+    expect(find.textContaining('A01-2 ficou marcado'), findsOneWidget);
+    expect(find.textContaining('Peguei'), findsNothing);
+    expect(find.text('Informar o que peguei'), findsNothing);
+    expect(find.text('Concluir separação'), findsOneWidget);
+  });
+
   testWidgets('checks units and place before it sends them', (tester) async {
     await openOrder(tester);
     await tester.tap(find.text('Outra quantidade ou lugar').first);
