@@ -1,12 +1,16 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../api/generated/overstock_api.dart';
 import '../api/problem.dart';
+import 'phone_lock.dart';
 
 /// The version of this app. A test keeps it equal to the one in pubspec.yaml.
 const appVersion = '1.0.0';
@@ -20,16 +24,34 @@ sealed class Session {
 }
 
 class SignedOut extends Session {
-  const SignedOut({this.expired = false});
+  const SignedOut({
+    this.saved,
+    this.expired = false,
+    this.savedRefused = false,
+    this.justOpened = false,
+  });
 
+  /// Whose access is behind the lock of the phone.
+  final SavedAccount? saved;
   final bool expired;
+
+  /// The saved access stopped working, for example after a new password.
+  final bool savedRefused;
+
+  /// The app was just opened, so it asks for the fingerprint without waiting for a tap.
+  final bool justOpened;
 }
 
+typedef SavedAccount = ({String username, String name});
+
 class SignedIn extends Session {
-  const SignedIn({required this.api, required this.user});
+  const SignedIn({required this.api, required this.user, required this.saved});
 
   final OverstockApi api;
   final CurrentUser user;
+
+  /// The access is saved on the phone, so its lock can protect the open app too.
+  final bool saved;
 }
 
 /// The server no longer accepts an app this old.
@@ -63,31 +85,99 @@ class _LastSignedIn extends Notifier<SignedIn> {
 }
 
 class SessionController extends AsyncNotifier<Session> {
-  static const _tokenKey = 'token';
+  /// Who saved the access, to greet them before the phone is unlocked. The password is not here.
+  static const _accountKey = 'account';
 
   FlutterSecureStorage get _storage => ref.read(storageProvider);
+  PhoneLock get _phone => ref.read(phoneLockProvider);
 
   @override
   Future<Session> build() async {
-    final token = await _storage.read(key: _tokenKey);
-    if (token == null) return const SignedOut();
-    final api = _connect(token);
-    if (await _isTooOld(api)) return const UpdateRequired();
+    // Earlier versions kept the token here, without the lock of the phone.
+    await _storage.delete(key: 'token');
+    return SignedOut(saved: await _savedAccount(), justOpened: true);
+  }
+
+  /// Throws what the server answered, so the form can explain it. Answers whether the access was
+  /// saved on the phone. The token itself only stays in memory.
+  Future<bool> signIn(String username, String password, {required bool remember}) async {
+    final entered = await _enter(username, password);
+    if (entered == null) return false;
+    final (api, user) = entered;
+    await _deleteSaved();
+    final saved = remember && await _save(username, password, user.displayName);
+    state = AsyncData(SignedIn(api: api, user: user, saved: saved));
+    return saved;
+  }
+
+  /// Signs in with the saved access, after the phone confirms the person.
+  Future<void> unlock() async {
+    final secret = await _phone.read();
+    if (secret == null) return forget(refused: true);
+    final access = jsonDecode(secret) as Map<String, Object?>;
     try {
-      return SignedIn(api: api, user: await api.auth.getCurrentUser());
+      final entered = await _enter(access['username']! as String, access['password']! as String);
+      if (entered == null) return;
+      state = AsyncData(SignedIn(api: entered.$1, user: entered.$2, saved: true));
     } on DioException catch (error) {
       if (error.response?.statusCode != 401) rethrow;
-      await _storage.delete(key: _tokenKey);
-      return const SignedOut(expired: true);
+      await forget(refused: true);
     }
   }
 
-  /// Throws what the server answered, so the form can explain it.
-  Future<void> signIn(String username, String password) async {
+  /// For the open app. False when the saved access is gone, and then the person signs in again.
+  Future<bool> confirmPerson() async {
+    if (await _phone.read() != null) return true;
+    await _deleteSaved();
+    await signOut();
+    return false;
+  }
+
+  /// Removes the saved access from the phone.
+  Future<void> forget({bool refused = false}) async {
+    await _deleteSaved();
+    state = AsyncData(SignedOut(savedRefused: refused));
+  }
+
+  Future<bool> _save(String username, String password, String name) async {
+    try {
+      await _phone.write(jsonEncode({'username': username, 'password': password}));
+      await _storage.write(
+        key: _accountKey,
+        value: jsonEncode({'username': username, 'name': name}),
+      );
+      return true;
+    } on PlatformException catch (error) {
+      debugPrint('Access not saved: ${error.message}');
+      return false;
+    }
+  }
+
+  Future<void> _deleteSaved() async {
+    await _storage.delete(key: _accountKey);
+    try {
+      await _phone.delete();
+    } on PlatformException catch (error) {
+      // Without a lock on the phone, Android already discarded the key.
+      debugPrint('Saved access not deleted: ${error.message}');
+    }
+  }
+
+  Future<SavedAccount?> _savedAccount() async =>
+      switch (jsonDecode(await _storage.read(key: _accountKey) ?? 'null')) {
+        {'username': final String username, 'name': final String name} => (
+          username: username,
+          name: name,
+        ),
+        _ => null,
+      };
+
+  /// Null when the server needs a newer app.
+  Future<(OverstockApi, CurrentUser)?> _enter(String username, String password) async {
     final open = _connect(null);
     if (await _isTooOld(open)) {
       state = const AsyncData(UpdateRequired());
-      return;
+      return null;
     }
     final answer = await open.auth.login(
       body: LoginRequest(
@@ -96,15 +186,13 @@ class SessionController extends AsyncNotifier<Session> {
         client: LoginRequestClient.fromJson('app'),
       ),
     );
-    final token = answer.token!;
-    await _storage.write(key: _tokenKey, value: token);
-    state = AsyncData(SignedIn(api: _connect(token), user: answer.user));
+    return (_connect(answer.token!), answer.user);
   }
 
   Future<void> signOut() async {
     final session = state.value;
     await _leave(expired: false);
-    // Without a connection the person still leaves, and the token is gone from the phone.
+    // Without a connection the person still leaves, and the app forgets the token.
     if (session is SignedIn) unawaited(session.api.auth.logout().catchError((_) {}));
   }
 
@@ -115,7 +203,7 @@ class SessionController extends AsyncNotifier<Session> {
     try {
       final user = await session.api.auth.getCurrentUser();
       if (identical(state.value, session)) {
-        state = AsyncData(SignedIn(api: session.api, user: user));
+        state = AsyncData(SignedIn(api: session.api, user: user, saved: session.saved));
       }
     } catch (_) {
       // It stays as it was. The next request shows what is wrong.
@@ -123,8 +211,7 @@ class SessionController extends AsyncNotifier<Session> {
   }
 
   Future<void> _leave({required bool expired}) async {
-    await _storage.delete(key: _tokenKey);
-    state = AsyncData(SignedOut(expired: expired));
+    state = AsyncData(SignedOut(saved: await _savedAccount(), expired: expired));
   }
 
   Future<bool> _isTooOld(OverstockApi api) async =>

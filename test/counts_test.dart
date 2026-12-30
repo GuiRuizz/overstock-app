@@ -1,13 +1,14 @@
 import 'dart:convert';
 
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:overstock_app/counts/counts.dart';
 import 'package:overstock_app/main.dart';
 import 'package:overstock_app/scanner/scanner_page.dart';
+import 'package:overstock_app/session/phone_lock.dart';
 import 'package:overstock_app/session/session.dart';
 
+import 'fake_phone.dart';
 import 'fake_server.dart';
 
 void main() {
@@ -22,11 +23,12 @@ void main() {
     tester.view.physicalSize = const Size(412, 1800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    FlutterSecureStorage.setMockInitialValues({'token': 'secret'});
+    final phone = FakePhone()..remember();
     await tester.pumpWidget(
       OverstockRoot(
         overrides: [
           httpAdapterProvider.overrideWithValue(server),
+          phoneLockProvider.overrideWithValue(phone),
           cameraProvider.overrideWithValue((onCode) {
             read = onCode;
             return const Text('câmera');

@@ -253,7 +253,7 @@ class _OrderLineCardState extends ConsumerState<OrderLineCard> {
                 spacing: 10,
                 children: [
                   Text(
-                    'Faltam ${formatUnits(line.missingUnits)}: não há mais unidades livres '
+                    '${line.missingUnits == 1 ? 'Falta' : 'Faltam'} ${formatUnits(line.missingUnits)}: não há mais unidades livres '
                     'registradas no armazém.',
                   ),
                   if (widget.mine)
